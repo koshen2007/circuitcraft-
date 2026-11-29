@@ -1,9 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId } from 'react';
 import type { BoardSpec, ComponentTypeId, LanguageCode } from '../types/hardware';
-import {
-  getCachedBoard3DThumbnail,
-  requestBoard3DThumbnail,
-} from '../engine/boardThumbnailRenderer';
 
 const VISUAL_HINTS: Record<ComponentTypeId, { en: string; hinglish: string }> = {
   'transistor-npn': { en: '3-pin black D-shape switch', hinglish: '3-pin kala chhota switch (TO-92)' },
@@ -796,64 +792,19 @@ interface BoardThumbnailProps {
 }
 
 /**
- * Real Offscreen 3D Isometric Studio Board Thumbnail.
- * Displays an authentic 3D-rendered PNG of the actual PCB model (with clearcoat solder mask,
- * metallic USB shell, chips, headers, and soft contact shadow) instead of a flat 2D icon.
+ * Zero-lag miniature PCB vector thumbnail customized per board category & solder mask color.
  */
 export const BoardThumbnail: React.FC<BoardThumbnailProps> = React.memo(({
   board,
   size = 52,
   frameless = false,
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [imgUrl, setImgUrl] = useState<string | null>(() => getCachedBoard3DThumbnail(board.id));
-  const [isNearViewport, setIsNearViewport] = useState<boolean>(() => Boolean(getCachedBoard3DThumbnail(board.id)));
-
-  useEffect(() => {
-    const cached = getCachedBoard3DThumbnail(board.id);
-    if (cached) {
-      setImgUrl(cached);
-      setIsNearViewport(true);
-      return;
-    }
-    setImgUrl(null);
-    if (isNearViewport) return;
-
-    const el = containerRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setIsNearViewport(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setIsNearViewport(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '140px' },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [board.id, isNearViewport]);
-
-  useEffect(() => {
-    if (!isNearViewport) return;
-    const cached = getCachedBoard3DThumbnail(board.id);
-    if (cached) {
-      setImgUrl(cached);
-      return;
-    }
-    return requestBoard3DThumbnail(board, (url) => {
-      setImgUrl(url);
-    });
-  }, [board, isNearViewport]);
-
   const widthPx = Math.round(size * 1.38);
+  const isMobo = board.category === 'motherboard';
+  const isSbc = board.category === 'sbc';
 
   return (
     <div
-      ref={containerRef}
       style={{ width: widthPx, height: size }}
       className={
         frameless
@@ -861,75 +812,77 @@ export const BoardThumbnail: React.FC<BoardThumbnailProps> = React.memo(({
           : 'shrink-0 rounded-xl bg-gradient-to-b from-[#FAF7F1] to-[#EFE8DA] dark:from-[#141822] dark:to-[#0A0C12] border border-[#DDD4C4] dark:border-[#232836] flex items-center justify-center p-0.5 overflow-hidden'
       }
     >
-      {imgUrl ? (
-        <img
-          src={imgUrl}
-          alt={board.shortName}
-          draggable={false}
-          decoding="async"
-          className="w-full h-full object-contain select-none"
+      <svg
+        viewBox="0 0 96 68"
+        className="w-full h-full select-none drop-shadow-[0_3px_5px_rgba(15,23,42,0.22)]"
+        aria-hidden="true"
+      >
+        {/* PCB FR4 substrate with realistic rounded corners & subtle bevel */}
+        <rect x="8" y="8" width="80" height="52" rx="6" fill={board.pcbColor} />
+        <rect
+          x="9.5"
+          y="9.5"
+          width="77"
+          height="49"
+          rx="5"
+          fill="none"
+          stroke="rgba(255,255,255,0.24)"
+          strokeWidth="1.2"
         />
-      ) : (
-        <svg
-          viewBox="0 0 96 68"
-          className="w-full h-full select-none drop-shadow-[0_3px_5px_rgba(15,23,42,0.22)]"
-          aria-hidden="true"
-        >
-          {/* PCB FR4 substrate with realistic rounded corners & subtle bevel */}
-          <rect x="8" y="8" width="80" height="52" rx="6" fill={board.pcbColor} />
-          <rect
-            x="9.5"
-            y="9.5"
-            width="77"
-            height="49"
-            rx="5"
-            fill="none"
-            stroke="rgba(255,255,255,0.24)"
-            strokeWidth="1.2"
-          />
-          {/* Top & bottom black female pin header strips */}
-          <rect x="24" y="11" width="48" height="5.5" rx="1.2" fill="#181D26" />
-          <rect x="26" y="51.5" width="44" height="5.5" rx="1.2" fill="#181D26" />
-          {/* Header gold sockets */}
-          <line
-            x1="27"
-            y1="13.8"
-            x2="69"
-            y2="13.8"
-            stroke="#D4AF37"
-            strokeWidth="1.6"
-            strokeDasharray="2.5 2.5"
-          />
-          <line
-            x1="29"
-            y1="54.2"
-            x2="67"
-            y2="54.2"
-            stroke="#D4AF37"
-            strokeWidth="1.6"
-            strokeDasharray="2.5 2.5"
-          />
-          {/* Metallic USB-C / USB port on left edge */}
-          <rect x="4" y="24" width="14" height="20" rx="2.5" fill="#CBD5E1" stroke="#64748B" strokeWidth="1" />
-          <rect x="6" y="28" width="7" height="12" rx="1" fill="#94A3B8" />
-          {/* Main MCU / SoC Silicon Package */}
-          <rect x="40" y="23" width="22" height="22" rx="2.5" fill="#1E2430" stroke="#475569" strokeWidth="1" />
-          <circle cx="44" cy="27" r="1.4" fill="#94A3B8" />
-          {/* RF shield / secondary crystal */}
-          <rect x="68" y="24" width="14" height="16" rx="2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="0.9" />
-          {/* Corner gold mounting pads */}
-          <circle cx="14.5" cy="14.5" r="2.6" fill="#D4AF37" />
-          <circle cx="14.5" cy="14.5" r="1.3" fill="#1E293B" />
-          <circle cx="81.5" cy="14.5" r="2.6" fill="#D4AF37" />
-          <circle cx="81.5" cy="14.5" r="1.3" fill="#1E293B" />
-          <circle cx="14.5" cy="53.5" r="2.6" fill="#D4AF37" />
-          <circle cx="14.5" cy="53.5" r="1.3" fill="#1E293B" />
-          <circle cx="81.5" cy="53.5" r="2.6" fill="#D4AF37" />
-          <circle cx="81.5" cy="53.5" r="1.3" fill="#1E293B" />
-          {/* Status power LED */}
-          <circle cx="28" cy="34" r="2" fill="#22C55E" />
-        </svg>
-      )}
+
+        {isMobo ? (
+          <>
+            {/* ATX Rear I/O + VRM heatsink + CPU socket + RAM slots + PCIe */}
+            <rect x="10" y="14" width="12" height="32" rx="1.5" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
+            <rect x="26" y="13" width="22" height="7" rx="1.5" fill="#1E293B" />
+            <rect x="28" y="24" width="20" height="20" rx="2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1" />
+            <rect x="32" y="28" width="12" height="12" rx="1" fill="#D4AF37" opacity="0.85" />
+            {[54, 59, 64, 69].map((rx) => (
+              <rect key={rx} x={rx} y="15" width="3" height="24" rx="0.8" fill={rx % 2 === 0 ? '#1E2430' : board.pcbAccent} />
+            ))}
+            <rect x="24" y="48" width="46" height="4.5" rx="1" fill="#CBD5E1" />
+            <rect x="26" y="49.5" width="42" height="1.5" fill="#0F172A" />
+          </>
+        ) : isSbc ? (
+          <>
+            {/* 40-pin GPIO header + SoC heatsink + Stacked USB/Ethernet ports */}
+            <rect x="16" y="11" width="50" height="5.5" rx="1.2" fill="#181D26" />
+            <line x1="19" y1="13.8" x2="63" y2="13.8" stroke="#D4AF37" strokeWidth="1.8" strokeDasharray="2.2 2.2" />
+            <rect x="30" y="24" width="24" height="22" rx="2.5" fill="#1E2430" stroke="#475569" strokeWidth="1" />
+            <rect x="70" y="16" width="18" height="12" rx="1.8" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
+            <rect x="70" y="31" width="18" height="11" rx="1.8" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
+            <rect x="70" y="44" width="18" height="11" rx="1.8" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
+            <rect x="16" y="51" width="16" height="6" rx="1.2" fill="#94A3B8" />
+            <rect x="38" y="51" width="14" height="6" rx="1.2" fill="#94A3B8" />
+          </>
+        ) : (
+          <>
+            {/* Microcontroller headers + USB + MCU + RF shield/crystal */}
+            <rect x="24" y="11" width="48" height="5.5" rx="1.2" fill="#181D26" />
+            <rect x="26" y="51.5" width="44" height="5.5" rx="1.2" fill="#181D26" />
+            <line x1="27" y1="13.8" x2="69" y2="13.8" stroke="#D4AF37" strokeWidth="1.6" strokeDasharray="2.5 2.5" />
+            <line x1="29" y1="54.2" x2="67" y2="54.2" stroke="#D4AF37" strokeWidth="1.6" strokeDasharray="2.5 2.5" />
+            <rect x="4" y="24" width="14" height="20" rx="2.5" fill="#CBD5E1" stroke="#64748B" strokeWidth="1" />
+            <rect x="6" y="28" width="7" height="12" rx="1" fill="#94A3B8" />
+            <rect x="40" y="23" width="22" height="22" rx="2.5" fill="#1E2430" stroke="#475569" strokeWidth="1" />
+            <circle cx="44" cy="27" r="1.4" fill="#94A3B8" />
+            <rect x="68" y="24" width="14" height="16" rx="2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="0.9" />
+          </>
+        )}
+
+        {/* Corner gold mounting pads */}
+        <circle cx="14.5" cy="14.5" r="2.6" fill="#D4AF37" />
+        <circle cx="14.5" cy="14.5" r="1.3" fill="#1E293B" />
+        <circle cx="81.5" cy="14.5" r="2.6" fill="#D4AF37" />
+        <circle cx="81.5" cy="14.5" r="1.3" fill="#1E293B" />
+        <circle cx="14.5" cy="53.5" r="2.6" fill="#D4AF37" />
+        <circle cx="14.5" cy="53.5" r="1.3" fill="#1E293B" />
+        <circle cx="81.5" cy="53.5" r="2.6" fill="#D4AF37" />
+        <circle cx="81.5" cy="53.5" r="1.3" fill="#1E293B" />
+
+        {/* Status power LED */}
+        <circle cx="24" cy="34" r="2" fill={board.pcbAccent || '#22C55E'} />
+      </svg>
     </div>
   );
 });

@@ -492,7 +492,7 @@ export const Circuit3DCanvas: React.FC<Circuit3DCanvasProps> = ({
       alpha: false,
       stencil: false,
     });
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.35));
     let lastW = Math.max(200, Math.round(container.clientWidth || 860));
     let lastH = Math.max(200, Math.round(container.clientHeight || 480));
     renderer.setSize(lastW, lastH, false);
@@ -502,7 +502,7 @@ export const Circuit3DCanvas: React.FC<Circuit3DCanvasProps> = ({
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.autoUpdate = false;
     if (!isSoftwareGl) {
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
     }
 
     container.innerHTML = '';

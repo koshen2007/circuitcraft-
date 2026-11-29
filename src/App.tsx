@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUp,
@@ -35,21 +35,32 @@ import {
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { BoardLessonSection } from './components/BoardLessonSection';
 import { CelebrationOverlay } from './components/CelebrationOverlay';
-import { Circuit3DCanvas } from './components/Circuit3DCanvas';
 import { CircuitWorkbenchCanvas } from './components/CircuitWorkbenchCanvas';
-import { CodeAcademyView } from './components/CodeAcademyView';
 import { CodeLabPanel } from './components/CodeLabPanel';
 import { CompareBoardsSection } from './components/CompareBoardsSection';
 import { FloatingAiBuddy } from './components/FloatingAiBuddy';
 import { GuidePanel, PinoutPanel } from './components/GuidePanel';
-import { HardwareSearchModal } from './components/HardwareSearchModal';
 import { Hero3DBoardShowcase, type HeroStageMode } from './components/Hero3DBoardShowcase';
 import { LiveLabBar } from './components/LiveLabBar';
 import { PartsPanel } from './components/PartsPanel';
-import { ProjectsHubView } from './components/ProjectsHubView';
 import { QuizAssemblySection } from './components/QuizAssemblySection';
-import { SavedProjectsModal } from './components/SavedProjectsModal';
 import { SimulationConsole } from './components/SimulationConsole';
+
+const Circuit3DCanvas = lazy(() =>
+  import('./components/Circuit3DCanvas').then((m) => ({ default: m.Circuit3DCanvas })),
+);
+const CodeAcademyView = lazy(() =>
+  import('./components/CodeAcademyView').then((m) => ({ default: m.CodeAcademyView })),
+);
+const ProjectsHubView = lazy(() =>
+  import('./components/ProjectsHubView').then((m) => ({ default: m.ProjectsHubView })),
+);
+const HardwareSearchModal = lazy(() =>
+  import('./components/HardwareSearchModal').then((m) => ({ default: m.HardwareSearchModal })),
+);
+const SavedProjectsModal = lazy(() =>
+  import('./components/SavedProjectsModal').then((m) => ({ default: m.SavedProjectsModal })),
+);
 import { BUILTIN_BOARDS, getBoardById } from './data/boards';
 import { getComponentSpec } from './data/components';
 import { BUILTIN_MISSIONS } from './data/missions';
@@ -1781,14 +1792,22 @@ export default function App() {
                       onToggleButton={handleToggleButton}
                     />
                   ) : (
-                    <Circuit3DCanvas
-                      board={activeBoard}
-                      components={components}
-                      wires={wires}
-                      simulation={simulation}
-                      activeGpioPins={activeGpioPins}
-                      isExpanded={isStageExpanded}
-                    />
+                    <Suspense
+                      fallback={
+                        <div className="flex-1 flex items-center justify-center text-xs font-mono text-[#4D5E78] dark:text-[#9BA4B5]">
+                          Loading 3D Workbench...
+                        </div>
+                      }
+                    >
+                      <Circuit3DCanvas
+                        board={activeBoard}
+                        components={components}
+                        wires={wires}
+                        simulation={simulation}
+                        activeGpioPins={activeGpioPins}
+                        isExpanded={isStageExpanded}
+                      />
+                    </Suspense>
                   )}
 
                   {/* Celebratory Confetti Overlay on Mission / Code / Quiz / Assembly Success */}
@@ -1999,36 +2018,44 @@ export default function App() {
       </footer>
 
       {/* MODALS: Saved Projects / BOM, All 16+ Game Levels, No-Code Visual Studio */}
-      <SavedProjectsModal
-        open={savedModalOpen}
-        board={activeBoard}
-        components={components}
-        wires={wires}
-        savedProjects={savedProjects}
-        lang={lang}
-        onClose={() => setSavedModalOpen(false)}
-        onSaveCurrent={handleSaveCurrentProject}
-        onLoadProject={handleLoadSavedProject}
-        onDeleteProject={handleDeleteSavedProject}
-      />
+      {savedModalOpen && (
+        <Suspense fallback={null}>
+          <SavedProjectsModal
+            open={savedModalOpen}
+            board={activeBoard}
+            components={components}
+            wires={wires}
+            savedProjects={savedProjects}
+            lang={lang}
+            onClose={() => setSavedModalOpen(false)}
+            onSaveCurrent={handleSaveCurrentProject}
+            onLoadProject={handleLoadSavedProject}
+            onDeleteProject={handleDeleteSavedProject}
+          />
+        </Suspense>
+      )}
 
-      <HardwareSearchModal
-        open={searchModalOpen}
-        boards={allBoards}
-        missions={BUILTIN_MISSIONS}
-        activeBoard={activeBoard}
-        lang={lang}
-        onClose={() => setSearchModalOpen(false)}
-        onSelectBoard={(b) => handleSelectBoard(b, 'boards')}
-        onAddComponent={(typeId) => {
-          handleAddComponent(typeId);
-          scrollToSection('workbench');
-        }}
-        onLaunchMission={(m) => {
-          handleLaunchMission(m, false);
-          scrollToSection('workbench');
-        }}
-      />
+      {searchModalOpen && (
+        <Suspense fallback={null}>
+          <HardwareSearchModal
+            open={searchModalOpen}
+            boards={allBoards}
+            missions={BUILTIN_MISSIONS}
+            activeBoard={activeBoard}
+            lang={lang}
+            onClose={() => setSearchModalOpen(false)}
+            onSelectBoard={(b) => handleSelectBoard(b, 'boards')}
+            onAddComponent={(typeId) => {
+              handleAddComponent(typeId);
+              scrollToSection('workbench');
+            }}
+            onLaunchMission={(m) => {
+              handleLaunchMission(m, false);
+              scrollToSection('workbench');
+            }}
+          />
+        </Suspense>
+      )}
 
       {projectsModalOpen && (
         <div
@@ -2052,25 +2079,33 @@ export default function App() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-              <ProjectsHubView
-                missions={BUILTIN_MISSIONS}
-                customBoards={customBoards}
-                completedMissionIds={completedMissionIds}
-                totalXp={totalXp}
-                lang={lang}
-                ui={ui}
-                onLaunchMission={(m, pre) => {
-                  handleLaunchMission(m, pre);
-                  scrollToSection('workbench');
-                }}
-                onOpenTeardown={(boardId) => {
-                  const b = getBoardById(boardId, customBoards);
-                  handleSelectBoard(b);
-                  setProjectsModalOpen(false);
-                  setHeroMode('assemble');
-                  scrollToSection('boards');
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="py-12 text-center text-xs font-mono text-slate-400">
+                    Loading Campaign Levels...
+                  </div>
+                }
+              >
+                <ProjectsHubView
+                  missions={BUILTIN_MISSIONS}
+                  customBoards={customBoards}
+                  completedMissionIds={completedMissionIds}
+                  totalXp={totalXp}
+                  lang={lang}
+                  ui={ui}
+                  onLaunchMission={(m, pre) => {
+                    handleLaunchMission(m, pre);
+                    scrollToSection('workbench');
+                  }}
+                  onOpenTeardown={(boardId) => {
+                    const b = getBoardById(boardId, customBoards);
+                    handleSelectBoard(b);
+                    setProjectsModalOpen(false);
+                    setHeroMode('assemble');
+                    scrollToSection('boards');
+                  }}
+                />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -2098,22 +2133,30 @@ export default function App() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              <CodeAcademyView
-                lang={lang}
-                board={activeBoard}
-                completedLessonIds={completedCodeIds}
-                onCompleteLesson={(lessonId) => {
-                  if (!completedCodeIds.includes(lessonId)) {
-                    setCompletedCodeIds((prev) => [...prev, lessonId]);
-                    soundEngine.playSuccessChime();
-                  }
-                }}
-                onRunGeneratedCode={handleRunFromAcademy}
-                onAskBuddy={(q) => {
-                  setCodeStudioModalOpen(false);
-                  handleAskBuddy(q);
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="py-12 text-center text-xs font-mono text-slate-400">
+                    Loading Coding Studio...
+                  </div>
+                }
+              >
+                <CodeAcademyView
+                  lang={lang}
+                  board={activeBoard}
+                  completedLessonIds={completedCodeIds}
+                  onCompleteLesson={(lessonId) => {
+                    if (!completedCodeIds.includes(lessonId)) {
+                      setCompletedCodeIds((prev) => [...prev, lessonId]);
+                      soundEngine.playSuccessChime();
+                    }
+                  }}
+                  onRunGeneratedCode={handleRunFromAcademy}
+                  onAskBuddy={(q) => {
+                    setCodeStudioModalOpen(false);
+                    handleAskBuddy(q);
+                  }}
+                />
+              </Suspense>
             </div>
           </div>
         </div>

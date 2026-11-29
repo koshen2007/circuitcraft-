@@ -11,6 +11,8 @@ import {
   FlaskConical,
   HelpCircle,
   Layers,
+  Minus,
+  Plus,
   RotateCw,
   SkipForward,
   Sparkles,
@@ -39,7 +41,7 @@ import {
   type QuizState,
 } from '../engine/boardQuizEngine';
 import { setHero3DInteracting } from '../engine/boardThumbnailRenderer';
-import { createAdaptiveDprState } from '../engine/hero3dPerf';
+import { createAdaptiveDprState, stepAdaptiveDpr } from '../engine/hero3dPerf';
 import {
   buildCompleteRealisticBoard,
   buildRealisticWorkbenchProps,
@@ -105,7 +107,7 @@ function createMatTexture(isDark: boolean): THREE.CanvasTexture {
   if (ctx) {
     if (isDark) {
       // Pitch-black obsidian ESD cutting mat with crisp micro-dotted texture
-      ctx.fillStyle = '#090B0F';
+      ctx.fillStyle = '#0D1017';
       ctx.fillRect(0, 0, 512, 512);
       ctx.fillStyle = 'rgba(245, 242, 235, 0.14)';
       for (let x = 16; x < 512; x += 32) {
@@ -115,61 +117,48 @@ function createMatTexture(isDark: boolean): THREE.CanvasTexture {
           ctx.fill();
         }
       }
-      ctx.strokeStyle = 'rgba(82, 148, 255, 0.08)';
+      ctx.strokeStyle = 'rgba(82, 148, 255, 0.1)';
       ctx.lineWidth = 1;
+      ctx.beginPath();
       for (let i = 0; i <= 512; i += 128) {
-        ctx.beginPath();
         ctx.moveTo(i, 0);
         ctx.lineTo(i, 512);
-        ctx.stroke();
-        ctx.beginPath();
         ctx.moveTo(0, i);
         ctx.lineTo(512, i);
-        ctx.stroke();
       }
+      ctx.stroke();
     } else {
-      // Realistic matte architectural slate ESD cutting mat with crisp grid (zero white washout)
-      ctx.fillStyle = '#7E8E9E';
+      // Crisp matte slate-navy ESD cutting mat for high PCB contrast in studio light
+      ctx.fillStyle = '#2B3647';
       ctx.fillRect(0, 0, 512, 512);
-      // Fine rubberized grain speckle
-      for (let i = 0; i < 650; i++) {
-        const rx = (i * 97) % 512;
-        const ry = (i * 193) % 512;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(15,23,42,0.035)';
-        ctx.fillRect(rx, ry, 2, 2);
-      }
-      ctx.strokeStyle = 'rgba(244, 239, 230, 0.25)';
+      ctx.strokeStyle = 'rgba(244, 239, 230, 0.14)';
       ctx.lineWidth = 1;
+      ctx.beginPath();
       for (let i = 0; i <= 512; i += 64) {
-        ctx.beginPath();
         ctx.moveTo(i, 0);
         ctx.lineTo(i, 512);
-        ctx.stroke();
-        ctx.beginPath();
         ctx.moveTo(0, i);
         ctx.lineTo(512, i);
-        ctx.stroke();
       }
-      ctx.strokeStyle = 'rgba(244, 239, 230, 0.42)';
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(244, 239, 230, 0.28)';
       ctx.lineWidth = 1.5;
+      ctx.beginPath();
       for (let i = 0; i <= 512; i += 256) {
-        ctx.beginPath();
         ctx.moveTo(i, 0);
         ctx.lineTo(i, 512);
-        ctx.stroke();
-        ctx.beginPath();
         ctx.moveTo(0, i);
         ctx.lineTo(512, i);
-        ctx.stroke();
       }
+      ctx.stroke();
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(9, 9);
+  tex.repeat.set(5, 3.5);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -193,7 +182,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     [boards, activeBoard.id],
   );
 
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('iso');
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset | null>('iso');
   const [autoRotate, setAutoRotate] = useState<boolean>(false);
   const [showLabels, setShowLabels] = useState<boolean>(false);
   const [hoveredPartId, setHoveredPartId] = useState<string | null>(null);
@@ -223,6 +212,9 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
   const boardRootRef = useRef<THREE.Group | null>(null);
   const matMeshRef = useRef<THREE.Mesh | null>(null);
   const propsGroupRef = useRef<THREE.Group | null>(null);
+  const contactShadowRef = useRef<THREE.Object3D | null>(null);
+  const bottomFillRef = useRef<THREE.DirectionalLight | null>(null);
+  const perfDegradedRef = useRef<boolean>(false);
   const partGroupsRef = useRef<Map<string, THREE.Group>>(new Map());
   const footprintGroupsRef = useRef<Map<string, THREE.Mesh>>(new Map());
   const hitProxiesRef = useRef<THREE.Mesh[]>([]);
@@ -286,7 +278,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         target: [0, 0.1, 0],
       },
       bottom: {
-        pos: [0, -8.2 * portraitScale, 2.2 * portraitScale],
+        pos: [0, -7.2 * portraitScale, 3.2 * portraitScale],
         target: [0, 0.05, 0],
       },
       front: {
@@ -305,6 +297,31 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       cameraGoalRef.current = {
         pos: new THREE.Vector3(...goal.pos),
         target: new THREE.Vector3(...goal.target),
+        startedAtMs: performance.now(),
+      };
+    }
+    requestRenderRef.current();
+  }, []);
+
+  const nudgeZoom = useCallback((factor: number) => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    setCameraPreset(null);
+    const basePos = cameraGoalRef.current ? cameraGoalRef.current.pos.clone() : cam.position.clone();
+    const baseTarget = cameraGoalRef.current ? cameraGoalRef.current.target.clone() : ctrl.target.clone();
+    const offset = basePos.sub(baseTarget);
+    const nextLen = THREE.MathUtils.clamp(offset.length() * factor, ctrl.minDistance, ctrl.maxDistance);
+    offset.setLength(nextLen);
+    const nextPos = baseTarget.clone().add(offset);
+    if (isSoftwareGlRef.current) {
+      cam.position.copy(nextPos);
+      ctrl.update();
+      cameraGoalRef.current = null;
+    } else {
+      cameraGoalRef.current = {
+        pos: nextPos,
+        target: baseTarget,
         startedAtMs: performance.now(),
       };
     }
@@ -376,21 +393,22 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     try {
       renderer = new THREE.WebGLRenderer({
         antialias: !isSw && !isMobile,
+        alpha: false,
+        stencil: false,
         powerPreference: isMobile ? 'default' : 'high-performance',
       });
     } catch {
       return;
     }
 
-    // Lock a single crisp DPR once at startup so the WebGL framebuffer NEVER reallocates mid-drag!
-    // Mobile caps at 1.0 DPR without MSAA/shadows to guarantee locked 60fps & smooth page scrolling.
+    // Lock crisp DPR at startup so framebuffers don't thrash; adaptive governor only scales down if GPU lags.
     const fixedDpr = isSw || isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
-    const dprState = createAdaptiveDprState(fixedDpr, isSw);
+    let dprState = createAdaptiveDprState(fixedDpr, isSw);
     renderer.setPixelRatio(fixedDpr);
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 0.96;
     // Static shadow map: baked ONCE per board/theme/assembly update — disabled on mobile/software WebGL!
     renderer.shadowMap.enabled = !isSw && !isMobile;
     renderer.shadowMap.autoUpdate = false;
@@ -403,8 +421,8 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     rendererRef.current = renderer;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x7e8e9e);
-    scene.fog = new THREE.Fog(0x7e8e9e, 16, 36);
+    scene.background = new THREE.Color(0xeae3d5);
+    scene.fog = new THREE.Fog(0xeae3d5, 16, 36);
     sceneRef.current = scene;
 
     // Realistic PBR studio reflections (RoomEnvironment) balanced so silkscreen never glares white
@@ -414,7 +432,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       const roomEnv = new RoomEnvironment();
       envTarget = pmrem.fromScene(roomEnv, 0.04);
       scene.environment = envTarget.texture;
-      scene.environmentIntensity = 0.52;
+      scene.environmentIntensity = 0.5;
       roomEnv.dispose();
       pmrem.dispose();
     } catch {
@@ -430,17 +448,19 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(aspect < 1 ? 0 : 0.35, 0.25, 0);
     controls.enableDamping = !isSw;
-    controls.dampingFactor = 0.09;
+    controls.dampingFactor = 0.085;
+    controls.rotateSpeed = 0.78;
+    // Keep normal wheel scrolling free so page scroll never gets hijacked; Ctrl+Wheel / buttons handle zoom!
+    controls.enableZoom = false;
     controls.minDistance = 2.4;
     controls.maxDistance = 18.5;
-    // Allow full 360-ish polar inspection including underside ("Bottom" view) without clamping against cameraGoal!
     controls.minPolarAngle = 0.04;
-    controls.maxPolarAngle = Math.PI * 0.94;
+    controls.maxPolarAngle = Math.PI * 0.90;
     controls.update();
     controlsRef.current = controls;
 
     // Warm 3/4 Cross-Key + Cool Hemisphere Fill + Rim + Underside Fill Studio Lighting Rig
-    const hemi = new THREE.HemisphereLight(0xfffdf8, 0x3b4859, 0.66);
+    const hemi = new THREE.HemisphereLight(0xfffdf8, 0x3b4859, 0.72);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xfff6e8, 1.32);
@@ -460,23 +480,24 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xd4e4ff, 0.52);
+    const rimLight = new THREE.DirectionalLight(0xd4e4ff, 0.54);
     rimLight.position.set(-6.5, 5.2, -5.0);
     scene.add(rimLight);
 
-    // Gentle upward bounce light so PCB underside solder joints & silkscreen are clearly visible in Bottom view
-    const bottomFill = new THREE.DirectionalLight(0xf3f7ff, 0.72);
+    // Gentle upward bounce light boosted automatically when inspecting PCB underside
+    const bottomFill = new THREE.DirectionalLight(0xf5f8ff, 0.85);
     bottomFill.position.set(0.8, -7.2, 2.4);
     scene.add(bottomFill);
+    bottomFillRef.current = bottomFill;
 
-    const matGeo = new THREE.PlaneGeometry(36, 36);
+    // Bounded matte ESD cutting mat slab on the studio surface (instead of endless grey fog plane)
+    const matGeo = new THREE.BoxGeometry(15.2, 0.08, 10.2);
     const matMat = new THREE.MeshStandardMaterial({
-      roughness: 0.88,
-      metalness: 0.03,
+      roughness: 0.86,
+      metalness: 0.04,
     });
     const matMesh = new THREE.Mesh(matGeo, matMat);
-    matMesh.rotation.x = -Math.PI / 2;
-    matMesh.position.y = -0.01;
+    matMesh.position.y = -0.044;
     matMesh.receiveShadow = true;
     scene.add(matMesh);
     matMeshRef.current = matMesh;
@@ -497,7 +518,6 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     highlightBoxRef.current = highlightBox;
 
     let rafId = 0;
-    let swTimerId = 0;
     let renderPending = false;
     let destroyed = false;
     let lastFrameMs = performance.now();
@@ -507,30 +527,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     const prevTarget = new THREE.Vector3();
 
     const afterDraw = (fn: () => void) => {
-      if (!isSw) {
-        rafId = requestAnimationFrame(fn);
-        return;
-      }
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (typeof gl.fenceSync === 'function') {
-        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.flush();
-        const poll = () => {
-          if (destroyed) {
-            if (sync) gl.deleteSync(sync);
-            return;
-          }
-          if (!sync || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
-            if (sync) gl.deleteSync(sync);
-            swTimerId = window.setTimeout(fn, 60);
-          } else {
-            swTimerId = window.setTimeout(poll, 5);
-          }
-        };
-        swTimerId = window.setTimeout(poll, 5);
-      } else {
-        swTimerId = window.setTimeout(fn, 60);
-      }
+      rafId = requestAnimationFrame(fn);
     };
 
     const drawFrame = () => {
@@ -588,30 +585,47 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       prevTarget.copy(controls.target);
       controls.update();
 
-      // Automatically hide desk mat, bench props & ground shadow whenever camera inspects PCB underside!
-      const viewingTop = camera.position.y >= 0.08;
+      // Cleanly hide desk mat, bench props & ground shadow when inspecting PCB underside; boost underside light!
+      const viewingTop = camera.position.y >= 0.02;
       matMesh.visible = viewingTop;
-      if (propsGroupRef.current) {
+      if (propsGroupRef.current && !perfDegradedRef.current) {
         propsGroupRef.current.visible = viewingTop;
       }
-      if (boardRootRef.current) {
-        boardRootRef.current.traverse((obj) => {
-          if (obj.userData?.isContactShadow) {
-            obj.visible = viewingTop;
-          }
-        });
+      if (contactShadowRef.current) {
+        contactShadowRef.current.visible = viewingTop;
+      }
+      if (bottomFillRef.current) {
+        bottomFillRef.current.intensity = viewingTop ? 0.85 : 1.48;
       }
 
       const dampedDeltaSq =
         camera.position.distanceToSquared(prevCamPos) +
         controls.target.distanceToSquared(prevTarget);
 
-      if (!isSw && (isOrbitingRef.current || dampedDeltaSq > 1e-5 || settleFramesLeft > 0)) {
+      if (isOrbitingRef.current || dampedDeltaSq > 1e-5 || settleFramesLeft > 0) {
         needsNext = true;
         if (settleFramesLeft > 0) settleFramesLeft -= 1;
       }
 
+      const renderT0 = performance.now();
       renderer.render(scene, camera);
+      const renderMs = performance.now() - renderT0;
+
+      if (isOrbitingRef.current || Boolean(goal)) {
+        const { nextState, dprChanged } = stepAdaptiveDpr(dprState, renderMs);
+        if (dprChanged && nextState.currentDpr < dprState.currentDpr) {
+          dprState = nextState;
+          renderer.setPixelRatio(nextState.currentDpr);
+          if (!perfDegradedRef.current) {
+            perfDegradedRef.current = true;
+            renderer.shadowMap.enabled = false;
+            scene.environmentIntensity = 0.28;
+            if (propsGroupRef.current) propsGroupRef.current.visible = false;
+          }
+        } else {
+          dprState = nextState;
+        }
+      }
 
       (window as unknown as {
         __HERO3D_STATS__?: {
@@ -647,7 +661,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
 
     const requestRender = (extraSettleFrames = 0) => {
       if (destroyed) return;
-      if (extraSettleFrames > 0 && !isSw) {
+      if (extraSettleFrames > 0) {
         settleFramesLeft = Math.max(settleFramesLeft, extraSettleFrames);
       }
       if (!isInViewRef.current || renderPending) return;
@@ -681,6 +695,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     const onControlsChange = () => requestRender(0);
     const onControlsStart = () => {
       cameraGoalRef.current = null;
+      setCameraPreset(null);
       isOrbitingRef.current = true;
       setHero3DInteracting(true);
       requestRender(16);
@@ -692,6 +707,21 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     controls.addEventListener('change', onControlsChange);
     controls.addEventListener('start', onControlsStart);
     controls.addEventListener('end', onControlsEnd);
+
+    // Zoom ONLY when Ctrl/Cmd is held (including trackpad pinch), leaving normal scroll free!
+    const onCanvasWheel = (ev: WheelEvent) => {
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      ev.preventDefault();
+      cameraGoalRef.current = null;
+      setCameraPreset(null);
+      const factor = ev.deltaY > 0 ? 1.12 : 0.89;
+      const offset = camera.position.clone().sub(controls.target);
+      const nextLen = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
+      offset.setLength(nextLen);
+      camera.position.copy(controls.target).add(offset);
+      requestRender(8);
+    };
+    renderer.domElement.addEventListener('wheel', onCanvasWheel, { passive: false });
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -808,13 +838,13 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       destroyed = true;
       setHero3DInteracting(false);
       cancelAnimationFrame(rafId);
-      if (swTimerId) window.clearTimeout(swTimerId);
       observer?.disconnect();
       window.removeEventListener('scroll', onWindowScroll);
       window.removeEventListener('resize', onResize);
       controls.removeEventListener('change', onControlsChange);
       controls.removeEventListener('start', onControlsStart);
       controls.removeEventListener('end', onControlsEnd);
+      renderer.domElement.removeEventListener('wheel', onCanvasWheel);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -841,7 +871,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     if (!scene || !matMesh) return;
     const isDark = theme === 'dark';
 
-    const bgHex = isDark ? 0x07080a : 0x7e8e9e;
+    const bgHex = isDark ? 0x07080a : 0xeae3d5;
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.Fog(bgHex, 16, 36);
 
@@ -855,8 +885,8 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       disposeObjectTree(propsGroupRef.current);
       propsGroupRef.current = null;
     }
-    // Skip peripheral desk props clutter on mobile GPUs to keep draw calls ultra-low & scroll fluid
-    if (!isMobileGpuRef.current) {
+    // Skip peripheral desk props clutter on mobile/degraded GPUs to keep draw calls ultra-low & scroll fluid
+    if (!isMobileGpuRef.current && !perfDegradedRef.current) {
       const nextProps = buildRealisticWorkbenchProps(isDark);
       scene.add(nextProps);
       propsGroupRef.current = nextProps;
@@ -881,6 +911,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     partGroupsRef.current.clear();
     footprintGroupsRef.current.clear();
     hitProxiesRef.current = [];
+    contactShadowRef.current = null;
 
     const built = buildCompleteRealisticBoard(profile, {
       includeFootprints: true,
@@ -892,6 +923,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     partGroupsRef.current = built.partGroups;
     footprintGroupsRef.current = built.footprintMeshes;
     hitProxiesRef.current = built.hitProxies;
+    contactShadowRef.current = built.root.children.find((c) => c.userData?.isContactShadow) ?? null;
 
     // Pre-compile GPU shaders + bake static shadow map ONCE for this board!
     if (rendererRef.current) {
@@ -907,9 +939,8 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     requestRenderRef.current();
   }, [profile, applyCameraPreset]);
 
-  // Sync Part Visibility, O(1) HitProxies, Assembly Footprints, and Selection/Hover Highlight Box
+  // Sync Part Visibility, O(1) HitProxies, and Assembly Footprints
   useEffect(() => {
-    const highlightBox = highlightBoxRef.current;
     const proxyById = new Map<string, THREE.Mesh>();
     for (const pr of hitProxiesRef.current) {
       if (pr.userData?.partId) proxyById.set(String(pr.userData.partId), pr);
@@ -951,6 +982,16 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       }
     }
 
+    if (rendererRef.current && rendererRef.current.shadowMap.enabled && mode === 'assemble') {
+      rendererRef.current.shadowMap.needsUpdate = true;
+    }
+
+    requestRenderRef.current();
+  }, [profile.parts, mode, assemblyState]);
+
+  // Update selection/hover bounding highlight box cleanly without touching footprints or shadowMaps
+  useEffect(() => {
+    const highlightBox = highlightBoxRef.current;
     const highlightTargetId =
       mode === 'explore' ? hoveredPartId || selectedPartId : hoveredPartId;
     const targetPart = highlightTargetId
@@ -964,13 +1005,8 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     } else if (highlightBox) {
       highlightBox.visible = false;
     }
-
-    if (rendererRef.current && rendererRef.current.shadowMap.enabled && mode === 'assemble') {
-      rendererRef.current.shadowMap.needsUpdate = true;
-    }
-
     requestRenderRef.current();
-  }, [profile.parts, mode, assemblyState, hoveredPartId, selectedPartId]);
+  }, [profile.parts, mode, hoveredPartId, selectedPartId]);
 
   useEffect(() => {
     if (showLabels) updateProjectedPins();
@@ -1061,7 +1097,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       className="scroll-mt-14 relative w-full overflow-hidden border-b border-[#DDD4C4] dark:border-[#1E232E]"
     >
       {/* Full-Bleed Interactive 3D Stage */}
-      <div className="relative w-full h-[60vh] min-h-[430px] sm:h-[76vh] sm:min-h-[540px] max-h-[760px] select-none bg-[#8F9EAD] dark:bg-[#07080A]">
+      <div className="relative w-full h-[60vh] min-h-[430px] sm:h-[76vh] sm:min-h-[540px] max-h-[760px] select-none bg-[#EAE3D5] dark:bg-[#07080A]">
         <div ref={mountRef} data-testid="hero-3d-canvas" className="absolute inset-0 w-full h-full" />
 
         {/* Projected 3D Labels Overlay */}
@@ -1093,11 +1129,19 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
           </div>
         )}
 
-        {/* Hover Hint Pill */}
-        {hoveredPart && mode === 'explore' && (
+        {/* Hover Hint Pill / Subtle Interactive Cue */}
+        {mode === 'explore' && (
           <div className="pointer-events-none hidden md:flex items-center gap-2 absolute top-5 right-5 z-20 px-3 py-1.5 rounded-full bg-[#FAF7F1]/95 dark:bg-[#0E1015]/95 border border-[#C6BAA6] dark:border-[#323949] text-xs font-medium text-[#0F2143] dark:text-[#F5F2EB] shadow-sm">
-            <span className="font-semibold">{hoveredPart.name}</span>
-            <span className="text-[#4D5E78] dark:text-[#9BA4B5]">— {ed.clickForDetails}</span>
+            {hoveredPart ? (
+              <>
+                <span className="font-semibold">{hoveredPart.name}</span>
+                <span className="text-[#4D5E78] dark:text-[#9BA4B5]">— {ed.clickForDetails}</span>
+              </>
+            ) : (
+              <span className="text-[#4D5E78] dark:text-[#9BA4B5]">
+                {ed.dragToRotate} · {ed.clickForDetails}
+              </span>
+            )}
           </div>
         )}
 
@@ -1441,6 +1485,33 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
                 {preset.label}
               </button>
             ))}
+
+            <div className="h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                nudgeZoom(1.16);
+              }}
+              title="Zoom Out (or Ctrl + Scroll)"
+              aria-label="Zoom out"
+              className="p-1.5 rounded-full text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                nudgeZoom(0.84);
+              }}
+              title="Zoom In (or Ctrl + Scroll)"
+              aria-label="Zoom in"
+              className="p-1.5 rounded-full text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
 
             <div className="h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
 

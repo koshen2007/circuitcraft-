@@ -174,18 +174,16 @@ export function createRealisticPcbMaps(
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.024)';
     ctx.lineWidth = 1;
-    for (let x = 0; x < LW; x += 12) {
-      ctx.beginPath();
+    ctx.beginPath();
+    for (let x = 0; x < LW; x += 16) {
       ctx.moveTo(x, 0);
       ctx.lineTo(x, LH);
-      ctx.stroke();
     }
-    for (let y = 0; y < LH; y += 12) {
-      ctx.beginPath();
+    for (let y = 0; y < LH; y += 16) {
       ctx.moveTo(0, y);
       ctx.lineTo(LW, y);
-      ctx.stroke();
     }
+    ctx.stroke();
   }
 
   // Routed 45-degree PCB copper traces under solder mask (color + raised bump + glossy copper sheen)
@@ -430,7 +428,7 @@ export function createRealisticPcbMaps(
   btx?.restore();
   rtx?.restore();
 
-  const aniso = isThumb ? 1 : 6;
+  const aniso = isThumb ? 1 : 4;
   const colorMap = new THREE.CanvasTexture(cCanvas);
   colorMap.colorSpace = THREE.SRGBColorSpace;
   colorMap.anisotropy = aniso;
@@ -508,17 +506,13 @@ function createChipEpoxyTexture(marking: string, subText?: string): THREE.Canvas
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  // Matte molded epoxy resin background
-  ctx.fillStyle = '#171A21';
+  // Matte molded epoxy resin background with subtle studio sheen
+  const epoxyGrad = ctx.createLinearGradient(0, 0, 256, 256);
+  epoxyGrad.addColorStop(0, '#1C2029');
+  epoxyGrad.addColorStop(0.5, '#161920');
+  epoxyGrad.addColorStop(1, '#12151B');
+  ctx.fillStyle = epoxyGrad;
   ctx.fillRect(0, 0, 256, 256);
-
-  // Fine granular silica-filled epoxy texture
-  for (let i = 0; i < 420; i++) {
-    const x = (i * 73) % 256;
-    const y = (i * 137) % 256;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.14)';
-    ctx.fillRect(x, y, 2, 2);
-  }
 
   // Chamfered border highlight
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
@@ -1967,8 +1961,56 @@ export function buildCompleteRealisticBoard(
     }),
   );
   bottomPlate.rotation.x = Math.PI / 2;
-  bottomPlate.position.y = -0.002;
+  bottomPlate.position.y = -0.001;
   root.add(bottomPlate);
+
+  // Real 3D underside through-hole solder fillets & protruding pin tails (2 instanced draw calls)
+  if (!isThumb) {
+    const topPinCount = 16;
+    const botPinCount = 14;
+    const totalSolder = topPinCount + botPinCount;
+    const padConeGeo = new THREE.CylinderGeometry(0.018, 0.042, 0.024, 8);
+    const tailPinGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.036, 6);
+    const solderConesInst = new THREE.InstancedMesh(padConeGeo, mats.solderTin, totalSolder);
+    const tailPinsInst = new THREE.InstancedMesh(tailPinGeo, mats.goldPin, totalSolder);
+
+    const zTop = -profile.pcbD * 0.415;
+    const zBot = profile.pcbD * 0.415;
+    let sIdx = 0;
+    for (let i = 0; i < topPinCount; i++) {
+      const px = -profile.pcbW * 0.32 + (i / (topPinCount - 1)) * profile.pcbW * 0.68;
+      _dummy.position.set(px, -0.012, zTop);
+      _dummy.rotation.set(Math.PI, 0, 0);
+      _dummy.scale.set(1, 1, 1);
+      _dummy.updateMatrix();
+      solderConesInst.setMatrixAt(sIdx, _dummy.matrix);
+
+      _dummy.position.set(px, -0.022, zTop);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.updateMatrix();
+      tailPinsInst.setMatrixAt(sIdx, _dummy.matrix);
+      sIdx += 1;
+    }
+    for (let i = 0; i < botPinCount; i++) {
+      const px = -profile.pcbW * 0.24 + (i / (botPinCount - 1)) * profile.pcbW * 0.56;
+      _dummy.position.set(px, -0.012, zBot);
+      _dummy.rotation.set(Math.PI, 0, 0);
+      _dummy.scale.set(1, 1, 1);
+      _dummy.updateMatrix();
+      solderConesInst.setMatrixAt(sIdx, _dummy.matrix);
+
+      _dummy.position.set(px, -0.022, zBot);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.updateMatrix();
+      tailPinsInst.setMatrixAt(sIdx, _dummy.matrix);
+      sIdx += 1;
+    }
+    solderConesInst.instanceMatrix.needsUpdate = true;
+    solderConesInst.computeBoundingSphere();
+    tailPinsInst.instanceMatrix.needsUpdate = true;
+    tailPinsInst.computeBoundingSphere();
+    root.add(solderConesInst, tailPinsInst);
+  }
 
   // 3. Factory-populated SMD micro-details
   root.add(buildBoardMicroDetails(profile, mats, detail));

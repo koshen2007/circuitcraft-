@@ -432,7 +432,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       const roomEnv = new RoomEnvironment();
       envTarget = pmrem.fromScene(roomEnv, 0.04);
       scene.environment = envTarget.texture;
-      scene.environmentIntensity = 0.5;
+      scene.environmentIntensity = 0.62;
       roomEnv.dispose();
       pmrem.dispose();
     } catch {
@@ -1108,7 +1108,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       className="scroll-mt-14 relative w-full overflow-hidden border-b border-[#DDD4C4] dark:border-[#1E232E]"
     >
       {/* Full-Bleed Interactive 3D Stage */}
-      <div className="relative w-full h-[60vh] min-h-[430px] sm:h-[76vh] sm:min-h-[540px] max-h-[760px] select-none bg-[#EAE3D5] dark:bg-[#07080A]">
+      <div className="relative w-full h-[66vh] min-h-[480px] sm:h-[76vh] sm:min-h-[540px] max-h-[760px] select-none bg-[#EAE3D5] dark:bg-[#07080A]">
         <div ref={mountRef} data-testid="hero-3d-canvas" className="absolute inset-0 w-full h-full" />
 
         {/* Projected 3D Labels Overlay */}
@@ -1469,8 +1469,8 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         </div>
 
         {/* FLOATING BOTTOM-CENTER CAMERA & INTERACTION PILL DOCK */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1.5rem)]">
-          <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 rounded-full bg-[#F7F3EA]/96 dark:bg-[#0E1015]/96 border border-[#DDD4C4] dark:border-[#2A303E] shadow-[0_10px_28px_rgba(15,33,67,0.16)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.7)] overflow-x-auto no-scrollbar">
+        <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] sm:w-auto max-w-[calc(100%-1.5rem)]">
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-2xl sm:rounded-full bg-[#F7F3EA]/96 dark:bg-[#0E1015]/96 border border-[#DDD4C4] dark:border-[#2A303E] shadow-[0_10px_28px_rgba(15,33,67,0.16)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.7)]">
             {(
               [
                 { id: 'iso', label: ed.camIso },

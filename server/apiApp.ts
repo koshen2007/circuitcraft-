@@ -1,11 +1,23 @@
 import express from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
+import {
+  buildFallbackBotReply,
+  buildFallbackCustomBoard,
+  fetchFallbackHardwareSearch,
+} from './hardwareFallback.ts';
 
 export const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
+const FALLBACK_PUBLIC_MODEL = 'gemini-2.5-flash';
 
 export function createGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  if (
+    !apiKey ||
+    apiKey === 'MY_GEMINI_API_KEY' ||
+    apiKey.startsWith('PASTE_') ||
+    apiKey.startsWith('YOUR_') ||
+    apiKey.length < 16
+  ) {
     return null;
   }
   return new GoogleGenAI({
@@ -16,6 +28,21 @@ export function createGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+async function generateWithModelFallback(
+  ai: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>,
+) {
+  try {
+    return await ai.models.generateContent({ model: MODEL, ...params });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const shouldRetryPublic =
+      MODEL !== FALLBACK_PUBLIC_MODEL && /404|not found|unsupported|not supported/i.test(msg);
+    if (!shouldRetryPublic) throw err;
+    return await ai.models.generateContent({ model: FALLBACK_PUBLIC_MODEL, ...params });
+  }
 }
 
 const VALID_COMPONENT_TYPES = [
@@ -164,23 +191,21 @@ export function createApiApp(): express.Express {
 
   // Live Google Search Grounded Hardware Datasheet, Price & Spec Lookup
   app.post('/api/search/hardware', async (req, res) => {
-    const ai = createGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is not configured on the server. Please add GEMINI_API_KEY in Vercel Project Environment Variables.',
-      });
-      return;
-    }
-
     const { query, languageName = 'Hinglish', boardName = '' } = req.body ?? {};
     if (!query || typeof query !== 'string' || !query.trim()) {
       res.status(400).json({ error: 'Please enter a hardware search query.' });
       return;
     }
 
+    const ai = createGeminiClient();
+    if (!ai) {
+      const fallback = await fetchFallbackHardwareSearch(query.trim(), languageName, boardName);
+      res.json(fallback);
+      return;
+    }
+
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
+      const response = await generateWithModelFallback(ai, {
         contents: `Hardware search query: "${query.trim()}"${boardName ? `\nActive workbench board: ${boardName}` : ''}`,
         config: {
           systemInstruction: `You are CircuitCraft Hardware Search, powered by live Google Search grounding.
@@ -196,6 +221,7 @@ Use short scannable bullet points (4–7 lines max). Keep it genuinely useful fo
       res.json({
         answer: answer || 'No search summary returned. Try refining your hardware query.',
         sources,
+        mode: 'gemini',
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unexpected server error';
@@ -205,14 +231,6 @@ Use short scannable bullet points (4–7 lines max). Keep it genuinely useful fo
 
   // Multilingual Hardware Mentor Bot + Structured Circuit Blueprint Generator + Optional Web Search Grounding
   app.post('/api/bot/chat', async (req, res) => {
-    const ai = createGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is not configured on the server. Please add GEMINI_API_KEY in Vercel Project Environment Variables.',
-      });
-      return;
-    }
-
     const {
       message,
       languageName = 'Hinglish',
@@ -227,10 +245,22 @@ Use short scannable bullet points (4–7 lines max). Keep it genuinely useful fo
       return;
     }
 
+    const ai = createGeminiClient();
+    if (!ai) {
+      const fallback = await buildFallbackBotReply({
+        message: message.trim(),
+        languageName,
+        boardId,
+        boardName,
+        useWebSearch: Boolean(useWebSearch),
+      });
+      res.json(fallback);
+      return;
+    }
+
     if (useWebSearch) {
       try {
-        const response = await ai.models.generateContent({
-          model: MODEL,
+        const response = await generateWithModelFallback(ai, {
           contents: `User live web question: "${message.trim()}"
 Current workbench board: ${boardName} (id: ${boardId})`,
           config: {
@@ -255,8 +285,7 @@ Give verified, current hardware facts, datasheet numbers, prices, or firmware up
     }
 
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
+      const response = await generateWithModelFallback(ai, {
         contents: `User question/request: "${message.trim()}"
 Current workbench board: ${boardName} (id: ${boardId})
 Current board pins: ${Array.isArray(boardPins) ? boardPins.join(', ') : ''}`,
@@ -395,23 +424,23 @@ ${COMPONENT_PIN_REFERENCE}`,
 
   // Dynamic Board / Motherboard Lookup for ANY board name the user types
   app.post('/api/bot/lookup-board', async (req, res) => {
-    const ai = createGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is not configured on the server. Please add GEMINI_API_KEY in Vercel Project Environment Variables.',
-      });
-      return;
-    }
-
     const { query, languageName = 'Hinglish' } = req.body ?? {};
     if (!query || typeof query !== 'string' || !query.trim()) {
       res.status(400).json({ error: 'Board name is required.' });
       return;
     }
 
+    const ai = createGeminiClient();
+    if (!ai) {
+      res.json({
+        board: buildFallbackCustomBoard(query.trim(), languageName),
+        mode: 'template-fallback',
+      });
+      return;
+    }
+
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
+      const response = await generateWithModelFallback(ai, {
         contents: `Generate an accurate, practical pinout specification for this hardware board or motherboard: "${query.trim()}"`,
         config: {
           systemInstruction: `You are an electronics hardware database generator.

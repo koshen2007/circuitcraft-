@@ -1,8 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -99,9 +101,56 @@ async function testConnection(): Promise<void> {
 }
 void testConnection();
 
-export async function signInWithGoogle(): Promise<User> {
-  const cred = await signInWithPopup(auth, googleProvider);
-  return cred.user;
+export async function signInWithGoogle(): Promise<User | null> {
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    return cred.user;
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function consumeGoogleRedirectResult(): Promise<User | null> {
+  const cred = await getRedirectResult(auth);
+  return cred?.user ?? null;
+}
+
+export function formatFirebaseAuthError(
+  err: unknown,
+  isHi: boolean,
+  hostname = typeof window !== 'undefined' ? window.location.hostname : '',
+): string | null {
+  const code = (err as { code?: string })?.code ?? '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return null;
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return isHi
+      ? `Is domain (${hostname || 'current host'}) ko Firebase Console → Authentication → Settings → Authorized domains me add karna hoga. Tab tak local save active hai.`
+      : `Add "${hostname || 'this domain'}" to Firebase Console → Authentication → Settings → Authorized domains. Local auto-save stays active.`;
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return isHi
+      ? 'Firebase Console → Authentication → Sign-in method me Google provider enable karein.'
+      : 'Enable Google Sign-In provider in Firebase Console → Authentication → Sign-in method.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return isHi
+      ? 'Browser ne login popup block kar diya — Google Login page par redirect kar rahe hain.'
+      : 'Browser blocked the login popup — redirecting to Google Sign-In.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return isHi
+      ? 'Network error — internet connection check karke phir try karein.'
+      : 'Network error — check your connection and try again.';
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return isHi ? `Cloud Login fail hua: ${msg}` : `Cloud Login failed: ${msg}`;
 }
 
 export async function signOutUser(): Promise<void> {

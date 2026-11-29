@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { getEditorialUI, getUI, LANGUAGES } from '../data/translations';
+import { RichInlineText } from './RichInlineText';
 import type { BoardSpec, BotBlueprintPayload, BotMessage, LanguageCode } from '../types/hardware';
 
 const SPEECH_LOCALE: Record<LanguageCode, string> = {
@@ -34,6 +35,7 @@ interface FloatingAiBuddyProps {
   board: BoardSpec;
   lang: LanguageCode;
   isOpen: boolean;
+  hideTrigger?: boolean;
   messages: BotMessage[];
   queuedPrompt?: string | null;
   onConsumeQueuedPrompt?: () => void;
@@ -75,6 +77,7 @@ export const FloatingAiBuddy: React.FC<FloatingAiBuddyProps> = ({
   board,
   lang,
   isOpen,
+  hideTrigger = false,
   messages,
   queuedPrompt,
   onConsumeQueuedPrompt,
@@ -216,7 +219,7 @@ export const FloatingAiBuddy: React.FC<FloatingAiBuddyProps> = ({
   return (
     <>
       {/* Sleek Floating AI Tutor Trigger */}
-      {!isOpen && (
+      {!isOpen && !hideTrigger && (
         <button
           type="button"
           data-testid="floating-buddy-btn"
@@ -322,7 +325,7 @@ export const FloatingAiBuddy: React.FC<FloatingAiBuddyProps> = ({
                         : 'bg-white dark:bg-[#13161F] border border-[#DDD4C4] dark:border-[#232833] text-[#0F2143] dark:text-[#EAE6DD]'
                     }`}
                   >
-                    {msg.text}
+                    <RichInlineText text={msg.text} />
                   </div>
                   {msg.sources && msg.sources.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1.5 max-w-[92%]">

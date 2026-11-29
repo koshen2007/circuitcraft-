@@ -589,10 +589,10 @@ export const PowerRailsConnectivityBar: React.FC<PowerRailsConnectivityBarProps>
     return (
       <div
         data-testid="power-rails-bar"
-        className="shrink-0 border-t border-[#E6DEC9] dark:border-[#1F2430] bg-[#FAF7F1] dark:bg-[#0B0D13] px-3 py-1.5 flex items-center gap-3 overflow-x-auto text-xs"
+        className="shrink-0 border-t border-[#E6DEC9] dark:border-[#1F2430] bg-[#FAF7F1] dark:bg-[#0B0D13] px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
       >
         {/* +5V Rail Group */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <button
             type="button"
             data-testid="power-rail-focus-5v"
@@ -617,7 +617,7 @@ export const PowerRailsConnectivityBar: React.FC<PowerRailsConnectivityBarProps>
               No 5V load wired
             </span>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {report.v5Rail.connectedNodes.map((node, idx) => (
                 <React.Fragment key={node.pinKey}>
                   {idx > 0 && (
@@ -632,10 +632,10 @@ export const PowerRailsConnectivityBar: React.FC<PowerRailsConnectivityBarProps>
           )}
         </div>
 
-        <span aria-hidden="true" className="h-3.5 w-px bg-[#DDD4C4] dark:bg-[#232833] shrink-0" />
+        <span aria-hidden="true" className="hidden sm:inline-block h-3.5 w-px bg-[#DDD4C4] dark:bg-[#232833] shrink-0" />
 
         {/* GND Rail Group */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <button
             type="button"
             data-testid="power-rail-focus-gnd"
@@ -660,7 +660,7 @@ export const PowerRailsConnectivityBar: React.FC<PowerRailsConnectivityBarProps>
               No GND return wired
             </span>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {report.gndRail.connectedNodes.map((node, idx) => (
                 <React.Fragment key={node.pinKey}>
                   {idx > 0 && (

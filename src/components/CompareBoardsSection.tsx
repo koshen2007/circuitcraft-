@@ -72,17 +72,17 @@ export const CompareBoardsSection: React.FC<CompareBoardsSectionProps> = ({
                       }`}
                     >
                       <td className="py-3 pl-5 pr-4">
-                        <div className="flex items-center gap-3.5 min-w-[235px]">
+                        <div className="flex items-center gap-3.5 min-w-[270px]">
                           <div className="shrink-0 flex items-center justify-center w-[56px] h-[42px]">
                             <BoardThumbnail board={board} size={46} frameless />
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-[13.5px] font-semibold text-[#0F2143] dark:text-[#F5F2EB] group-hover:text-[#1E56C5] dark:group-hover:text-[#5294FF]">
+                              <span className="text-[13.5px] font-semibold whitespace-nowrap text-[#0F2143] dark:text-[#F5F2EB] group-hover:text-[#1E56C5] dark:group-hover:text-[#5294FF]">
                                 {board.shortName}
                               </span>
                               {isActive && (
-                                <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0F2143] text-[#FAF7F1] dark:bg-[#5294FF] dark:text-[#07080A]">
+                                <span className="whitespace-nowrap shrink-0 text-[9.5px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#0F2143] text-[#FAF7F1] dark:bg-[#5294FF] dark:text-[#07080A]">
                                   {ed.onBenchBadge}
                                 </span>
                               )}

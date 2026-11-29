@@ -41,7 +41,7 @@ export const GuidePanel: React.FC<GuidePanelProps> = ({
   const pct = steps.length > 0 ? Math.round((simulation.completedStepIds.length / steps.length) * 100) : 0;
 
   return (
-    <div className="flex flex-col gap-4 p-4 lg:overflow-y-auto lg:h-full text-[#0F2143] dark:text-[#EAE6DD]">
+    <div className="flex flex-col gap-4 p-4 pb-14 lg:overflow-y-auto lg:h-full text-[#0F2143] dark:text-[#EAE6DD]">
       {/* Mission / Board Header + Progress */}
       <div className="space-y-2 pb-3 border-b border-[#E8E0D1] dark:border-[#20242F]">
         <div className="flex items-center justify-between gap-2 text-xs text-[#4D5E78] dark:text-[#9BA4B5] font-mono tabular-nums">

@@ -34,6 +34,41 @@ export default defineConfig(() => {
       },
       dedupe: ['firebase', '@firebase/app', '@firebase/auth', '@firebase/firestore', '@firebase/component'],
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-three',
+                test: /node_modules[\\/]three[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-firebase',
+                test: /node_modules[\\/](@?firebase)[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'vendor-motion',
+                test: /node_modules[\\/](motion|framer-motion)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-icons',
+                test: /node_modules[\\/]lucide-react[\\/]/,
+                priority: 18,
+              },
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 15,
+              },
+            ],
+          },
+        },
+      },
+    },
     optimizeDeps: {
       include: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
     },

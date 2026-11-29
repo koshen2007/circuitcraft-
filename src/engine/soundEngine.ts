@@ -123,86 +123,19 @@ class SoundEngine {
   }
 
   public playSolderSnap(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
-      gain.gain.setValueAtTime(0.075, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.13);
-    } catch {
-      // ignore
-    }
+    // Selection and click audio disabled per UX preference.
   }
 
   public playWireSnap(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(860, now + 0.055);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.07);
-    } catch {
-      // ignore audio failures
-    }
+    // Selection and wire-snap audio disabled per UX preference.
   }
 
   public playUiClick(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(640, now);
-      osc.frequency.exponentialRampToValueAtTime(420, now + 0.035);
-      gain.gain.setValueAtTime(0.045, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.045);
-    } catch {
-      // ignore
-    }
+    // Selection and click audio disabled per UX preference.
   }
 
   public playSuccessChime(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const notes = [523.25, 659.25, 783.99];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        const start = now + idx * 0.085;
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.075, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.23);
-      });
-    } catch {
-      // ignore
-    }
+    // Selection and completion chimes disabled per UX preference.
   }
 
   public playShortCircuitAlert(): void {

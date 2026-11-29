@@ -264,10 +264,9 @@
   animation: motor-spin 0.45s linear infinite;
 }
 
-/* Defer offscreen layout & paint for below-the-fold editorial sections during 3D orbiting & scrolling */
+/* Editorial sections keep natural flow height so anchor & Quiz/Compare navigation always lands accurately */
 .cc-section-lazy {
-  content-visibility: auto;
-  contain-intrinsic-size: 1px 780px;
+  position: relative;
 }
 
 @media (prefers-reduced-motion: reduce) {

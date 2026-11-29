@@ -8,23 +8,30 @@ import {
   AlertTriangle,
   ArrowUp,
   Blocks,
+  BookOpen,
   Box,
   Check,
   ChevronDown,
   Cloud,
+  Compass,
   Cpu,
+  Download,
+  FlaskConical,
   FolderOpen,
   Gamepad2,
   Globe,
+  Keyboard,
   LogIn,
   LogOut,
   Maximize2,
   Minimize2,
   Moon,
   Play,
+  Redo2,
   Search,
   Square,
   Sun,
+  Table2,
   Trash2,
   Undo2,
   Volume2,
@@ -38,12 +45,14 @@ import { CelebrationOverlay } from './components/CelebrationOverlay';
 import { CircuitWorkbenchCanvas } from './components/CircuitWorkbenchCanvas';
 import { CodeLabPanel } from './components/CodeLabPanel';
 import { CompareBoardsSection } from './components/CompareBoardsSection';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingAiBuddy } from './components/FloatingAiBuddy';
 import { GuidePanel, PinoutPanel } from './components/GuidePanel';
 import { Hero3DBoardShowcase, type HeroStageMode } from './components/Hero3DBoardShowcase';
 import { LiveLabBar } from './components/LiveLabBar';
 import { PartsPanel } from './components/PartsPanel';
 import { QuizAssemblySection } from './components/QuizAssemblySection';
+import { ShortcutsModal } from './components/ShortcutsModal';
 import { SimulationConsole } from './components/SimulationConsole';
 
 const Circuit3DCanvas = lazy(() =>
@@ -61,6 +70,9 @@ const HardwareSearchModal = lazy(() =>
 const SavedProjectsModal = lazy(() =>
   import('./components/SavedProjectsModal').then((m) => ({ default: m.SavedProjectsModal })),
 );
+const MentorBotPanel = lazy(() =>
+  import('./components/MentorBotPanel').then((m) => ({ default: m.MentorBotPanel })),
+);
 import { BUILTIN_BOARDS, getBoardById } from './data/boards';
 import { getComponentSpec } from './data/components';
 import { BUILTIN_MISSIONS } from './data/missions';
@@ -70,6 +82,13 @@ import { useCircuitSimulationWorker } from './hooks/useCircuitSimulationWorker';
 import type { CelebrationEvent, CelebrationKind } from './engine/celebrationParticles';
 import { mergeSavedProjects, mergeUserCloudProgress } from './engine/cloudSync';
 import { rotateComponentAngle } from './engine/componentTransform';
+import {
+  applyHistoryRedo,
+  applyHistoryUndo,
+  createEmptyHistoryStack,
+  recordHistorySnapshot,
+  type WorkbenchHistoryStack,
+} from './engine/workbenchHistory';
 import { CODE_CHALLENGES } from './engine/codeRunner';
 import {
   createSavedProject,
@@ -79,9 +98,11 @@ import {
 import { soundEngine } from './engine/soundEngine';
 import {
   auth,
+  consumeGoogleRedirectResult,
   deleteUserCloudProject,
   fetchUserCloudProfile,
   fetchUserCloudProjects,
+  formatFirebaseAuthError,
   saveUserCloudProfile,
   saveUserCloudProject,
   signInWithGoogle,
@@ -121,7 +142,7 @@ import type {
 } from './types/hardware';
 
 type SectionId = 'boards' | 'workbench' | 'lesson' | 'quiz' | 'compare';
-type DeckTab = 'steps' | 'code' | 'pins';
+type DeckTab = 'steps' | 'code' | 'pins' | 'ai';
 type StageViewMode = '2d' | '3d';
 
 const STORAGE_XP_KEY = 'circuitcraft_completed_missions_v1';
@@ -226,6 +247,7 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [cloudSynced, setCloudSynced] = useState<boolean>(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState<boolean>(false);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
@@ -261,7 +283,11 @@ export default function App() {
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
   const [savedModalOpen, setSavedModalOpen] = useState<boolean>(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState<boolean>(false);
   const [savedProjects, setSavedProjects] = useState<SavedCircuitProject[]>(() => loadSavedProjects());
+  const [historyStack, setHistoryStack] = useState<WorkbenchHistoryStack>(() =>
+    createEmptyHistoryStack(),
+  );
   const [codeTimeline, setCodeTimeline] = useState<CodeTimelineFrame[] | null>(null);
   const [pendingPin, setPendingPin] = useState<PinRef | null>(null);
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null);
@@ -352,18 +378,24 @@ export default function App() {
     savedProjects,
   };
 
-  // Subscribe to Firebase Auth state
+  // Subscribe to Firebase Auth state and complete any redirect login result
   useEffect(() => {
+    void consumeGoogleRedirectResult().catch((err) => {
+      const msg = formatFirebaseAuthError(err, isHi);
+      if (msg) setAuthError(msg);
+    });
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
-      if (!user) {
+      if (user) {
+        setAuthError(null);
+      } else {
         cloudHydratedRef.current = false;
         setCloudSynced(false);
       }
     });
     return () => unsub();
-  }, []);
+  }, [isHi]);
 
   // Hydrate & permanently sync user data + saved circuits with Firestore once signed in
   useEffect(() => {
@@ -489,11 +521,14 @@ export default function App() {
   const handleGoogleSignIn = async () => {
     if (authBusy) return;
     setAuthBusy(true);
+    setAuthError(null);
     soundEngine.playUiClick();
     try {
       await signInWithGoogle();
     } catch (err) {
       console.error('Google Sign-In failed:', err);
+      const friendly = formatFirebaseAuthError(err, isHi);
+      if (friendly) setAuthError(friendly);
     } finally {
       setAuthBusy(false);
     }
@@ -510,18 +545,19 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!langMenuOpen && !accountMenuOpen) return;
+    if (!langMenuOpen && !accountMenuOpen && !authError) return;
     const onPointerDown = (ev: MouseEvent) => {
       if (langMenuOpen && langMenuRef.current && !langMenuRef.current.contains(ev.target as Node)) {
         setLangMenuOpen(false);
       }
-      if (accountMenuOpen && accountMenuRef.current && !accountMenuRef.current.contains(ev.target as Node)) {
-        setAccountMenuOpen(false);
+      if (accountMenuRef.current && !accountMenuRef.current.contains(ev.target as Node)) {
+        if (accountMenuOpen) setAccountMenuOpen(false);
+        if (authError) setAuthError(null);
       }
     };
     window.addEventListener('mousedown', onPointerDown);
     return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [langMenuOpen, accountMenuOpen]);
+  }, [langMenuOpen, accountMenuOpen, authError]);
 
   // Track active editorial section for top nav underline
   useEffect(() => {
@@ -553,7 +589,8 @@ export default function App() {
     }
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 58);
+      window.scrollTo({ top, behavior: 'smooth' });
     }
   }, []);
 
@@ -653,7 +690,41 @@ export default function App() {
     };
   }, [codeTimeline, isRunning]);
 
-  // Keyboard shortcuts (Escape, Ctrl+Z Undo wire, R rotate component, +/- zoom)
+  const workbenchSnapRef = useRef({ components, wires, historyStack });
+  workbenchSnapRef.current = { components, wires, historyStack };
+
+  const pushUndoSnapshot = useCallback(() => {
+    const { components: c, wires: w } = workbenchSnapRef.current;
+    setHistoryStack((stack) => recordHistorySnapshot(stack, { components: c, wires: w }));
+  }, []);
+
+  const resetUndoHistory = useCallback(() => {
+    setHistoryStack(createEmptyHistoryStack());
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const { components: c, wires: w, historyStack: s } = workbenchSnapRef.current;
+    const { nextStack, restored } = applyHistoryUndo(s, { components: c, wires: w });
+    if (!restored) return;
+    soundEngine.playUiClick();
+    setHistoryStack(nextStack);
+    setComponents(restored.components);
+    setWires(restored.wires);
+    setPendingPin(null);
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    const { components: c, wires: w, historyStack: s } = workbenchSnapRef.current;
+    const { nextStack, restored } = applyHistoryRedo(s, { components: c, wires: w });
+    if (!restored) return;
+    soundEngine.playUiClick();
+    setHistoryStack(nextStack);
+    setComponents(restored.components);
+    setWires(restored.wires);
+    setPendingPin(null);
+  }, []);
+
+  // Keyboard shortcuts (Escape, Ctrl+K Search, Ctrl+Z Undo, Ctrl+Y Redo, R Rotate, Delete, +/- zoom, ? Shortcuts)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -668,6 +739,7 @@ export default function App() {
         setSavedModalOpen(false);
         setProjectsModalOpen(false);
         setCodeStudioModalOpen(false);
+        setShortcutsModalOpen(false);
         setMissionPickerOpen(false);
         setLangMenuOpen(false);
         setAccountMenuOpen(false);
@@ -681,11 +753,32 @@ export default function App() {
         return;
       }
       if (inEditable) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (e.key === '?') {
         e.preventDefault();
-        setWires((prev) => prev.slice(0, -1));
+        setShortcutsModalOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleRedo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedComponentId) {
+        e.preventDefault();
+        pushUndoSnapshot();
+        soundEngine.playUiClick();
+        setComponents((prev) => prev.filter((c) => c.instanceId !== selectedComponentId));
+        setWires((prev) =>
+          prev.filter(
+            (w) => w.from.nodeId !== selectedComponentId && w.to.nodeId !== selectedComponentId,
+          ),
+        );
+        setSelectedComponentId(null);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'r' && selectedComponentId) {
         e.preventDefault();
+        pushUndoSnapshot();
         const delta = e.shiftKey ? -90 : 90;
         soundEngine.playUiClick();
         setComponents((prev) =>
@@ -705,7 +798,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stageViewMode, selectedComponentId]);
+  }, [stageViewMode, selectedComponentId, handleUndo, handleRedo, pushUndoSnapshot]);
 
   const triggerCelebration = useCallback(
     (kind: CelebrationKind, title: string, subtitle: string, xp: number) => {
@@ -817,6 +910,7 @@ export default function App() {
 
     const duplicate = curWires.some((w) => wireMatchesPins(w, curPending, ref));
     if (!duplicate) {
+      pushUndoSnapshot();
       const nextWire: Wire = {
         id: `wire-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         from: curPending,
@@ -832,24 +926,24 @@ export default function App() {
       }
     }
     setPendingPin(null);
-  }, []);
+  }, [pushUndoSnapshot]);
 
   const handleCancelWiring = useCallback(() => {
     setPendingPin(null);
   }, []);
 
-  const handleDeleteWire = useCallback((wireId: string) => {
-    setWires((prev) => prev.filter((w) => w.id !== wireId));
-  }, []);
-
-  const handleUndoWire = () => {
-    setWires((prev) => prev.slice(0, -1));
-    setPendingPin(null);
-  };
+  const handleDeleteWire = useCallback(
+    (wireId: string) => {
+      pushUndoSnapshot();
+      setWires((prev) => prev.filter((w) => w.id !== wireId));
+    },
+    [pushUndoSnapshot],
+  );
 
   const handleWireStep = (step: AssemblyStep) => {
     const exists = wires.some((w) => wireMatchesPins(w, step.from, step.to));
     if (!exists) {
+      pushUndoSnapshot();
       setWires((prev) => [
         ...prev,
         {
@@ -871,6 +965,7 @@ export default function App() {
     suppressNextMissionCelebrationRef.current = false;
     soundEngine.playWireSnap();
     if (activeMission) {
+      pushUndoSnapshot();
       setComponents(activeMission.components);
       setWires(activeMission.targetWires);
       setActiveGpioPins(activeMission.activeGpioPins);
@@ -879,6 +974,7 @@ export default function App() {
       return;
     }
     if (steps.length > 0) {
+      pushUndoSnapshot();
       const built: Wire[] = steps.map((s, idx) => ({
         id: `auto-${idx}-${Date.now()}`,
         from: s.from,
@@ -891,6 +987,7 @@ export default function App() {
   };
 
   const handleLaunchMission = (mission: CircuitMission, prewired = false) => {
+    resetUndoHistory();
     setCodeTimeline(null);
     prevMissionCompleteRef.current = false;
     suppressNextMissionCelebrationRef.current = prewired;
@@ -1004,32 +1101,40 @@ export default function App() {
     [triggerCelebration],
   );
 
-  const handleAddComponent = useCallback((typeId: ComponentTypeId) => {
-    const spec = getComponentSpec(typeId);
-    const newId = `${typeId.replace(/-/g, '_')}_${Date.now().toString(36).slice(-4)}`;
-    setComponents((prev) => {
-      const count = prev.length;
-      const x = 355 + (count % 3) * 145;
-      const y = 68 + Math.floor(count / 3) * 135;
-      const newComp: PlacedComponent = {
-        instanceId: newId,
-        typeId,
-        label: `${spec.shortName} ${count + 1}`,
-        x: Math.min(710, x),
-        y: Math.min(315, y),
-        rotation: 0,
-        controlValue: spec.interactiveControl?.defaultValue ?? 0,
-      };
-      return [...prev, newComp];
-    });
-    setSelectedComponentId(newId);
-  }, []);
+  const handleAddComponent = useCallback(
+    (typeId: ComponentTypeId) => {
+      pushUndoSnapshot();
+      const spec = getComponentSpec(typeId);
+      const newId = `${typeId.replace(/-/g, '_')}_${Date.now().toString(36).slice(-4)}`;
+      setComponents((prev) => {
+        const count = prev.length;
+        const x = 355 + (count % 3) * 145;
+        const y = 68 + Math.floor(count / 3) * 135;
+        const newComp: PlacedComponent = {
+          instanceId: newId,
+          typeId,
+          label: `${spec.shortName} ${count + 1}`,
+          x: Math.min(710, x),
+          y: Math.min(315, y),
+          rotation: 0,
+          controlValue: spec.interactiveControl?.defaultValue ?? 0,
+        };
+        return [...prev, newComp];
+      });
+      setSelectedComponentId(newId);
+    },
+    [pushUndoSnapshot],
+  );
 
-  const handleRemoveComponent = useCallback((instanceId: string) => {
-    setComponents((prev) => prev.filter((c) => c.instanceId !== instanceId));
-    setWires((prev) => prev.filter((w) => w.from.nodeId !== instanceId && w.to.nodeId !== instanceId));
-    setSelectedComponentId((cur) => (cur === instanceId ? null : cur));
-  }, []);
+  const handleRemoveComponent = useCallback(
+    (instanceId: string) => {
+      pushUndoSnapshot();
+      setComponents((prev) => prev.filter((c) => c.instanceId !== instanceId));
+      setWires((prev) => prev.filter((w) => w.from.nodeId !== instanceId && w.to.nodeId !== instanceId));
+      setSelectedComponentId((cur) => (cur === instanceId ? null : cur));
+    },
+    [pushUndoSnapshot],
+  );
 
   const handleMoveComponent = useCallback((instanceId: string, x: number, y: number) => {
     setComponents((prev) =>
@@ -1037,16 +1142,20 @@ export default function App() {
     );
   }, []);
 
-  const handleRotateComponent = useCallback((instanceId: string, deltaDeg = 90) => {
-    soundEngine.playUiClick();
-    setComponents((prev) =>
-      prev.map((c) =>
-        c.instanceId === instanceId
-          ? { ...c, rotation: rotateComponentAngle(c.rotation, deltaDeg) }
-          : c,
-      ),
-    );
-  }, []);
+  const handleRotateComponent = useCallback(
+    (instanceId: string, deltaDeg = 90) => {
+      pushUndoSnapshot();
+      soundEngine.playUiClick();
+      setComponents((prev) =>
+        prev.map((c) =>
+          c.instanceId === instanceId
+            ? { ...c, rotation: rotateComponentAngle(c.rotation, deltaDeg) }
+            : c,
+        ),
+      );
+    },
+    [pushUndoSnapshot],
+  );
 
   const handleUpdateControl = useCallback((instanceId: string, controlValue: number) => {
     setComponents((prev) =>
@@ -1138,7 +1247,30 @@ export default function App() {
     }
   };
 
+  const handleExportCircuitJson = useCallback(() => {
+    soundEngine.playUiClick();
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      boardId: activeBoard.id,
+      boardName: activeBoard.name,
+      missionTitle: activeMission ? pickLangText(activeMission.title, lang) : null,
+      activeGpioPins,
+      codeLanguage,
+      codeSnippet,
+      components,
+      wires,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `circuitcraft-${activeBoard.id}-${Date.now().toString(36)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [activeBoard, activeMission, lang, activeGpioPins, codeLanguage, codeSnippet, components, wires]);
+
   const handleLoadSavedProject = (project: SavedCircuitProject) => {
+    resetUndoHistory();
     setCodeTimeline(null);
     setActiveMission(null);
     setActiveBoardId(project.boardId);
@@ -1156,7 +1288,25 @@ export default function App() {
     scrollToSection('workbench');
   };
 
+  const handleAddCustomBoard = useCallback((board: BoardSpec) => {
+    resetUndoHistory();
+    setCustomBoards((prev) => [board, ...prev.filter((b) => b.id !== board.id)]);
+    setActiveBoardId(board.id);
+    setActiveMission(null);
+    setCodeTimeline(null);
+    setWires([]);
+    setComponents([]);
+    setSteps([]);
+    setActiveStepIndex(0);
+    setActiveGpioPins([]);
+    setSelectedHeroPartId(null);
+    setHeroMode('explore');
+    soundEngine.playSuccessChime();
+    scrollToSection('workbench');
+  }, []);
+
   const handleLoadBotBlueprint = (bp: BotBlueprintPayload) => {
+    resetUndoHistory();
     const resolvedBoard = getBoardById(bp.boardId, customBoards);
     setActiveMission(null);
     setActiveBoardId(resolvedBoard.id);
@@ -1367,6 +1517,30 @@ export default function App() {
                   </button>
                 </div>
               )}
+
+              {authError && !firebaseUser && (
+                <div
+                  data-testid="header-auth-error"
+                  className="absolute right-0 top-full mt-2 w-[300px] z-50 rounded-2xl bg-white dark:bg-[#0E1015] border border-[#F3C6CE] dark:border-[#4C1D29] shadow-2xl p-3 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#C53045] dark:text-[#F25769]">
+                      {isHi ? 'Cloud Login Notice' : 'Cloud Login Notice'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAuthError(null)}
+                      className="text-[#62738E] hover:text-[#0F2143] dark:hover:text-white"
+                      aria-label="Dismiss auth notice"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#344663] dark:text-[#B5BECD]">
+                    {authError}
+                  </p>
+                </div>
+              )}
             </div>
 
             <div ref={langMenuRef} className="relative">
@@ -1458,7 +1632,8 @@ export default function App() {
 
       <main className="flex-1">
         {/* HERO: FULL-BLEED INTERACTIVE 3D BOARD STAGE + BOARD CAROUSEL DOCK */}
-        <Hero3DBoardShowcase
+        <ErrorBoundary fallbackTitle="3D Showcase paused on this device">
+          <Hero3DBoardShowcase
           boards={allBoards}
           activeBoard={activeBoard}
           theme={theme}
@@ -1471,6 +1646,7 @@ export default function App() {
           onOpenWorkbench={handleHeroOpenWorkbench}
           onCelebrate={handleHeroCelebrate}
         />
+        </ErrorBoundary>
 
         {/* SECTION 01 — WORKBENCH ("Wire it up on the workbench") */}
         <section
@@ -1640,21 +1816,34 @@ export default function App() {
                     <span className="hidden md:inline">{ed.wireForMeBtn}</span>
                   </button>
 
-                  {/* Undo / Clear Wires */}
+                  {/* Undo / Redo / Clear Wires */}
                   <button
                     type="button"
-                    onClick={handleUndoWire}
-                    disabled={wires.length === 0}
-                    title={ui.undoWire}
-                    aria-label={ui.undoWire}
+                    data-testid="workbench-undo-btn"
+                    onClick={handleUndo}
+                    disabled={historyStack.past.length === 0}
+                    title="Undo (Ctrl+Z)"
+                    aria-label="Undo workbench edit"
                     className="p-1.5 rounded-full bg-white dark:bg-[#181C25] border border-[#DDD4C4] dark:border-[#2B3140] text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB] disabled:opacity-40"
                   >
                     <Undo2 className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
+                    data-testid="workbench-redo-btn"
+                    onClick={handleRedo}
+                    disabled={historyStack.future.length === 0}
+                    title="Redo (Ctrl+Y)"
+                    aria-label="Redo workbench edit"
+                    className="p-1.5 rounded-full bg-white dark:bg-[#181C25] border border-[#DDD4C4] dark:border-[#2B3140] text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB] disabled:opacity-40"
+                  >
+                    <Redo2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
                     data-testid="clear-wires-btn"
                     onClick={() => {
+                      pushUndoSnapshot();
                       soundEngine.playUiClick();
                       setWires([]);
                       setPendingPin(null);
@@ -1705,6 +1894,33 @@ export default function App() {
                     className="p-1.5 rounded-full bg-white dark:bg-[#181C25] border border-[#DDD4C4] dark:border-[#2B3140] text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Export Circuit JSON */}
+                  <button
+                    type="button"
+                    data-testid="export-circuit-btn"
+                    onClick={handleExportCircuitJson}
+                    title="Export Circuit JSON"
+                    aria-label="Export circuit schematic as JSON"
+                    className="p-1.5 rounded-full bg-white dark:bg-[#181C25] border border-[#DDD4C4] dark:border-[#2B3140] text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Keyboard Shortcuts */}
+                  <button
+                    type="button"
+                    data-testid="shortcuts-btn"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setShortcutsModalOpen(true);
+                    }}
+                    title="Keyboard Shortcuts (?)"
+                    aria-label="Open keyboard shortcuts"
+                    className="hidden sm:inline-flex p-1.5 rounded-full bg-white dark:bg-[#181C25] border border-[#DDD4C4] dark:border-[#2B3140] text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]"
+                  >
+                    <Keyboard className="w-3.5 h-3.5" />
                   </button>
 
                   {/* Sound On/Off */}
@@ -1792,22 +2008,24 @@ export default function App() {
                       onToggleButton={handleToggleButton}
                     />
                   ) : (
-                    <Suspense
-                      fallback={
-                        <div className="flex-1 flex items-center justify-center text-xs font-mono text-[#4D5E78] dark:text-[#9BA4B5]">
-                          Loading 3D Workbench...
-                        </div>
-                      }
-                    >
-                      <Circuit3DCanvas
-                        board={activeBoard}
-                        components={components}
-                        wires={wires}
-                        simulation={simulation}
-                        activeGpioPins={activeGpioPins}
-                        isExpanded={isStageExpanded}
-                      />
-                    </Suspense>
+                    <ErrorBoundary fallbackTitle="3D Workbench canvas interrupted">
+                      <Suspense
+                        fallback={
+                          <div className="flex-1 flex items-center justify-center text-xs font-mono text-[#4D5E78] dark:text-[#9BA4B5]">
+                            Loading 3D Workbench...
+                          </div>
+                        }
+                      >
+                        <Circuit3DCanvas
+                          board={activeBoard}
+                          components={components}
+                          wires={wires}
+                          simulation={simulation}
+                          activeGpioPins={activeGpioPins}
+                          isExpanded={isStageExpanded}
+                        />
+                      </Suspense>
+                    </ErrorBoundary>
                   )}
 
                   {/* Celebratory Confetti Overlay on Mission / Code / Quiz / Assembly Success */}
@@ -1845,6 +2063,7 @@ export default function App() {
                           { id: 'steps' as const, label: ed.tabSteps },
                           { id: 'code' as const, label: ed.tabCode },
                           { id: 'pins' as const, label: ed.tabPins },
+                          { id: 'ai' as const, label: 'AI' },
                         ] as Array<{ id: DeckTab; label: string }>
                       ).map((tab) => {
                         const active = deckTab === tab.id;
@@ -1916,6 +2135,24 @@ export default function App() {
                         onToggleGpio={handleToggleGpio}
                       />
                     )}
+
+                    {deckTab === 'ai' && (
+                      <Suspense
+                        fallback={
+                          <div className="p-4 text-xs font-mono text-[#4D5E78] dark:text-[#9BA4B5]">
+                            Loading AI Mentor...
+                          </div>
+                        }
+                      >
+                        <MentorBotPanel
+                          lang={lang}
+                          board={activeBoard}
+                          messages={botMessages}
+                          onAppendMessages={(msgs) => setBotMessages((prev) => [...prev, ...msgs])}
+                          onLoadBlueprint={handleLoadBotBlueprint}
+                        />
+                      </Suspense>
+                    )}
                   </div>
                 </aside>
               </div>
@@ -1979,7 +2216,7 @@ export default function App() {
       </main>
 
       {/* CLEAN EDITORIAL FOOTER */}
-      <footer className="py-10 px-4 sm:px-6 border-t border-[#DDD4C4] dark:border-[#1E232E] bg-[#FAF7F1] dark:bg-[#07080A]">
+      <footer className="pt-10 pb-24 md:pb-10 px-4 sm:px-6 border-t border-[#DDD4C4] dark:border-[#1E232E] bg-[#FAF7F1] dark:bg-[#07080A]">
         <div className="max-w-[1160px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#4D5E78] dark:text-[#8E98AA]">
           <div className="flex items-center gap-2.5">
             <span className="font-serif text-base font-semibold text-[#0F2143] dark:text-[#F5F2EB]">
@@ -1990,7 +2227,7 @@ export default function App() {
               {allBoards.length} boards · {BUILTIN_MISSIONS.length} guided missions · {totalXp} XP
             </span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <button
               type="button"
               onClick={() => setProjectsModalOpen(true)}
@@ -2007,6 +2244,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setShortcutsModalOpen(true)}
+              className="hover:text-[#0F2143] dark:hover:text-[#F5F2EB] font-medium"
+            >
+              Shortcuts (?)
+            </button>
+            <button
+              type="button"
               onClick={() => scrollToSection('boards')}
               className="inline-flex items-center gap-1 font-semibold text-[#0F2143] dark:text-[#F5F2EB]"
             >
@@ -2016,6 +2260,44 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* RESPONSIVE MOBILE BOTTOM NAVIGATION BAR */}
+      <nav
+        aria-label="Mobile section navigation"
+        data-testid="mobile-bottom-nav"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#F7F3EA]/98 dark:bg-[#0B0D12]/98 border-t border-[#DDD4C4] dark:border-[#1E2430] px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_20px_rgba(15,33,67,0.08)]"
+      >
+        {(
+          [
+            { id: 'boards' as const, label: ed.navBoards, Icon: Compass },
+            { id: 'workbench' as const, label: ed.navWorkbench, Icon: FlaskConical },
+            { id: 'lesson' as const, label: ed.navLesson, Icon: BookOpen },
+            { id: 'quiz' as const, label: ed.navQuiz, Icon: Gamepad2 },
+            { id: 'compare' as const, label: ed.navCompare, Icon: Table2 },
+          ] as const
+        ).map(({ id, label, Icon }) => {
+          const active = activeSection === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              data-testid={`mobile-nav-${id}`}
+              onClick={() => {
+                soundEngine.playUiClick();
+                scrollToSection(id);
+              }}
+              className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium transition-colors ${
+                active
+                  ? 'text-[#0F2143] dark:text-[#5294FF] bg-[#EAE1D0]/70 dark:bg-[#17223B]/70 font-semibold'
+                  : 'text-[#4D5E78] dark:text-[#8E98AA]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="truncate max-w-[62px]">{label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* MODALS: Saved Projects / BOM, All 16+ Game Levels, No-Code Visual Studio */}
       {savedModalOpen && (
@@ -2045,6 +2327,7 @@ export default function App() {
             lang={lang}
             onClose={() => setSearchModalOpen(false)}
             onSelectBoard={(b) => handleSelectBoard(b, 'boards')}
+            onAddCustomBoard={handleAddCustomBoard}
             onAddComponent={(typeId) => {
               handleAddComponent(typeId);
               scrollToSection('workbench');
@@ -2162,11 +2445,19 @@ export default function App() {
         </div>
       )}
 
+      {/* Keyboard Shortcuts Reference Modal */}
+      <ShortcutsModal
+        open={shortcutsModalOpen}
+        lang={lang}
+        onClose={() => setShortcutsModalOpen(false)}
+      />
+
       {/* SLEEK FLOATING AI HARDWARE BUDDY (Dual-Theme: Navy/Cream Light + Obsidian Black Dark) */}
       <FloatingAiBuddy
         board={activeBoard}
         lang={lang}
         isOpen={buddyOpen}
+        hideTrigger={activeSection === 'workbench' && deckTab === 'ai'}
         messages={botMessages}
         queuedPrompt={queuedBuddyPrompt}
         onConsumeQueuedPrompt={() => setQueuedBuddyPrompt(null)}

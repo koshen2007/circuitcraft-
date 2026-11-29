@@ -791,17 +791,464 @@ interface BoardThumbnailProps {
   frameless?: boolean;
 }
 
+/** Shared USB-C metallic shell + dark hollow port face helper for thumbnails. */
+const ThumbUsbC: React.FC<{ x: number; y: number; w?: number; h?: number; metalGrad: string }> = ({
+  x,
+  y,
+  w = 13,
+  h = 16,
+  metalGrad,
+}) => (
+  <g>
+    <rect x={x} y={y} width={w} height={h} rx={2.8} fill={`url(#${metalGrad})`} stroke="#64748B" strokeWidth={0.8} />
+    <rect x={x - 1} y={y + 3} width={2.8} height={h - 6} rx={1.2} fill="#0F172A" />
+    <line x1={x + 4} y1={y + 2} x2={x + w - 3} y2={y + 2} stroke="rgba(255,255,255,0.45)" strokeWidth={0.7} />
+  </g>
+);
+
+/** Shared 4 ENIG gold mounting hole pads inside a PCB bounding box. */
+const ThumbMountHoles: React.FC<{ x1: number; y1: number; x2: number; y2: number }> = ({ x1, y1, x2, y2 }) => (
+  <g>
+    {[
+      [x1, y1],
+      [x2, y1],
+      [x1, y2],
+      [x2, y2],
+    ].map(([cx, cy], idx) => (
+      <g key={idx}>
+        <circle cx={cx} cy={cy} r={2.5} fill="#E5BE53" />
+        <circle cx={cx} cy={cy} r={1.2} fill="#0F172A" />
+      </g>
+    ))}
+  </g>
+);
+
 /**
- * Zero-lag miniature PCB vector thumbnail customized per board category & solder mask color.
+ * Unmistakable realistic miniature hardware board illustration keyed per physical board architecture
+ * (Arduino Uno R4 WiFi LED Matrix + Barrel Jack, Mega 36-pin bank, slim Nano w/ rotated MCU,
+ * ESP32 exposed antenna + tactile pair, Pi 5 40-pin + stacked USB3/RJ45, Pico BOOTSEL/castellations,
+ * Jetson blower fan, Gaming ATX VRM armor, etc.).
  */
 export const BoardThumbnail: React.FC<BoardThumbnailProps> = React.memo(({
   board,
   size = 52,
   frameless = false,
 }) => {
-  const widthPx = Math.round(size * 1.38);
-  const isMobo = board.category === 'motherboard';
-  const isSbc = board.category === 'sbc';
+  const uid = useId().replace(/:/g, '');
+  const gSteel = `${uid}-bsteel`;
+  const gEpoxy = `${uid}-bepoxy`;
+  const gGold = `${uid}-bgold`;
+  const widthPx = Math.round(size * 1.42);
+
+  const renderAuthenticBoard = () => {
+    switch (board.id) {
+      case 'arduino-uno':
+        return (
+          <g>
+            {/* Classic UNO beveled teal PCB with stepped right nose notch */}
+            <path
+              d="M 10 9 L 82 9 L 82 14 L 86 18 L 86 52 L 82 56 L 82 61 L 10 61 Z"
+              fill={board.pcbColor}
+              stroke="rgba(255,255,255,0.28)"
+              strokeWidth={1.1}
+              strokeLinejoin="round"
+            />
+            {/* Split UNO female headers top (10+8) & bottom (8+6) */}
+            <rect x={26} y={10.5} width={28} height={5} rx={1} fill="#141820" />
+            <rect x={57} y={10.5} width={22} height={5} rx={1} fill="#141820" />
+            <rect x={28} y={54.5} width={24} height={5} rx={1} fill="#141820" />
+            <rect x={55} y={54.5} width={19} height={5} rx={1} fill="#141820" />
+            <line x1={28} y1={13} x2={77} y2={13} stroke="#D4AF37" strokeWidth={1.4} strokeDasharray="2 2.2" />
+            <line x1={30} y1={57} x2={72} y2={57} stroke="#D4AF37" strokeWidth={1.4} strokeDasharray="2 2.2" />
+            {/* Top-left USB-C + bottom-left DC Barrel Jack */}
+            <ThumbUsbC x={4} y={17} w={13} h={13} metalGrad={gSteel} />
+            <rect x={4} y={40} width={15} height={14} rx={2} fill={`url(#${gEpoxy})`} stroke="#334155" strokeWidth={0.8} />
+            <circle cx={6} cy={47} r={3.4} fill="#07090D" />
+            <circle cx={6} cy={47} r={1.3} fill="#CBD5E1" />
+            {/* Silver ESP32-S3 RF module */}
+            <rect x={25} y={20} width={17} height={15} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            {/* Signature glowing 12x8 RED LED Matrix! */}
+            <rect x={47} y={19} width={24} height={14} rx={1.6} fill="#13161F" stroke="#334155" strokeWidth={0.7} />
+            {[0, 1, 2, 3, 4, 5].map((c) =>
+              [0, 1, 2].map((r) => {
+                const lit = (r === 1 && (c === 1 || c === 4)) || (r === 2 && c >= 1 && c <= 4) || (r === 0 && (c === 2 || c === 3));
+                return (
+                  <circle
+                    key={`${c}-${r}`}
+                    cx={50.5 + c * 3.4}
+                    cy={22 + r * 3.8}
+                    r={1.1}
+                    fill={lit ? '#FF3B3B' : '#4C1D24'}
+                  />
+                );
+              }),
+            )}
+            {/* RA4M1 LQFP + 2 silver filter capacitors + Qwiic white socket + ICSP */}
+            <rect x={51} y={37} width={14} height={14} rx={1.8} fill={`url(#${gEpoxy})`} stroke="#94A3B8" strokeWidth={0.8} />
+            <circle cx={29} cy={47} r={3.6} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.7} />
+            <circle cx={37} cy={47} r={3.6} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.7} />
+            <rect x={75} y={22} width={6} height={8} rx={1} fill="#F1EFEA" />
+            <rect x={75} y={37} width={7} height={10} rx={1} fill="#141820" />
+            <circle cx={78.5} cy={40} r={0.9} fill="#EAB308" />
+            <circle cx={78.5} cy={44} r={0.9} fill="#EAB308" />
+            <circle cx={15} cy={14} r={1.8} fill="#EF4444" />
+            <ThumbMountHoles x1={14} y1={14} x2={79} y2={56} />
+          </g>
+        );
+
+      case 'arduino-mega':
+        return (
+          <g>
+            {/* Longer elongated MEGA teal PCB + iconic double rear header bank */}
+            <rect x={7} y={10} width={85} height={50} rx={4.5} fill={board.pcbColor} stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+            {/* Classic chunky square USB-B printer port + Barrel Jack */}
+            <rect x={3} y={15} width={15} height={16} rx={1.5} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.9} />
+            <rect x={5} y={18} width={5} height={10} rx={1} fill="#0F172A" />
+            <rect x={4} y={39} width={14} height={14} rx={2} fill={`url(#${gEpoxy})`} stroke="#334155" strokeWidth={0.8} />
+            {/* Top & bottom header strips + Signature 36-pin Dual Rear Header Bank on right! */}
+            <rect x={23} y={11.5} width={52} height={4.5} rx={0.9} fill="#141820" />
+            <rect x={25} y={54} width={48} height={4.5} rx={0.9} fill="#141820" />
+            <rect x={80} y={14} width={9} height={42} rx={1.2} fill="#141820" />
+            <line x1={82.8} y1={17} x2={82.8} y2={53} stroke="#D4AF37" strokeWidth={1.5} strokeDasharray="2 2" />
+            <line x1={86.2} y1={17} x2={86.2} y2={53} stroke="#D4AF37" strokeWidth={1.5} strokeDasharray="2 2" />
+            {/* Center large ATmega2560 100-pin LQFP chip + crystal */}
+            <rect x={43} y={24} width={22} height={22} rx={2} fill={`url(#${gEpoxy})`} stroke="#CBD5E1" strokeWidth={1} strokeDasharray="1.8 1.4" />
+            <rect x={45} y={26} width={18} height={18} rx={1.5} fill="#181D26" />
+            <rect x={24} y={31} width={9} height={5} rx={2.5} fill={`url(#${gSteel})`} />
+            <circle cx={29} cy={46} r={3.4} fill={`url(#${gSteel})`} />
+            <ThumbMountHoles x1={13} y1={14} x2={76} y2={56} />
+          </g>
+        );
+
+      case 'arduino-nano':
+        return (
+          <g>
+            {/* Unmistakable pencil-slim breadboard strip silhouette */}
+            <rect x={11} y={20} width={76} height={30} rx={3.5} fill={board.pcbColor} stroke="rgba(255,255,255,0.3)" strokeWidth={1.1} />
+            {/* Overhanging USB-C connector */}
+            <ThumbUsbC x={5} y={27.5} w={13} h={15} metalGrad={gSteel} />
+            {/* Outer gold DIP pin rows along full top & bottom edges */}
+            {Array.from({ length: 14 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={22 + i * 4.5} cy={23.2} r={1.45} fill={`url(#${gGold})`} />
+                <circle cx={22 + i * 4.5} cy={46.8} r={1.45} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            {/* Signature 45-degree rotated diamond QFP microcontroller */}
+            <g transform="rotate(45 50 35)">
+              <rect x={41.5} y={26.5} width={17} height={17} rx={1.8} fill={`url(#${gEpoxy})`} stroke="#CBD5E1" strokeWidth={0.9} />
+            </g>
+            {/* White tactile reset button & ICSP tail pins */}
+            <rect x={67} y={31} width={7} height={8} rx={1} fill="#F1F5F9" stroke="#64748B" strokeWidth={0.6} />
+            <circle cx={70.5} cy={35} r={2} fill="#CBD5E1" />
+            {[31, 35, 39].map((py) => (
+              <circle key={py} cx={82} cy={py} r={1.2} fill={`url(#${gGold})`} />
+            ))}
+            <circle cx={26} cy={35} r={1.8} fill="#22C55E" />
+          </g>
+        );
+
+      case 'esp32-devkit':
+        return (
+          <g>
+            {/* Classic black DevKit V1 rectangular PCB */}
+            <rect x={10} y={13} width={76} height={44} rx={4} fill="#14171F" stroke="rgba(255,255,255,0.22)" strokeWidth={1.1} />
+            {/* Exposed rows of gold male pins along top & bottom */}
+            {Array.from({ length: 15 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={19 + i * 4.3} cy={16.5} r={1.45} fill={`url(#${gGold})`} />
+                <circle cx={19 + i * 4.3} cy={53.5} r={1.45} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            {/* USB-C left flanked by iconic EN & BOOT micro switches */}
+            <ThumbUsbC x={5} y={27} w={13} h={16} metalGrad={gSteel} />
+            <rect x={17} y={20} width={6} height={6} rx={1} fill="#E2E8F0" />
+            <circle cx={20} cy={23} r={1.7} fill="#EF4444" />
+            <rect x={17} y={44} width={6} height={6} rx={1} fill="#E2E8F0" />
+            <circle cx={20} cy={47} r={1.7} fill="#EF4444" />
+            {/* CP2102 USB UART square QFN chip */}
+            <rect x={28} y={29} width={11} height={11} rx={1.5} fill={`url(#${gEpoxy})`} stroke="#94A3B8" strokeWidth={0.7} />
+            {/* Unmistakable ESP-WROOM-32 aluminum RF Shield + Right Gold PCB Antenna Keep-out! */}
+            <rect x={46} y={20} width={28} height={30} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.9} />
+            <rect x={74} y={20} width={13} height={30} rx={1.5} fill="#090B0F" stroke="#334155" strokeWidth={0.6} />
+            <path
+              d="M 76 25 L 84 25 L 84 30 L 77 30 L 77 35 L 84 35 L 84 40 L 77 40 L 77 45 L 84 45"
+              fill="none"
+              stroke="#EAB308"
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <ThumbMountHoles x1={14} y1={17} x2={82} y2={53} />
+          </g>
+        );
+
+      case 'esp8266-nodemcu':
+        return (
+          <g>
+            {/* Wider matte slate-navy NodeMCU Amica form factor */}
+            <rect x={9} y={11} width={78} height={48} rx={4} fill="#182334" stroke="rgba(255,255,255,0.22)" strokeWidth={1.1} />
+            {/* Gold breadboard pin rows */}
+            {Array.from({ length: 15 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={19 + i * 4.3} cy={14.5} r={1.45} fill={`url(#${gGold})`} />
+                <circle cx={19 + i * 4.3} cy={55.5} r={1.45} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            {/* Slim micro-USB connector + RST/FLASH pushbuttons */}
+            <rect x={5} y={28} width={11} height={14} rx={1.5} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            <rect x={16} y={21} width={5.5} height={5} rx={0.8} fill="#CBD5E1" />
+            <rect x={16} y={44} width={5.5} height={5} rx={0.8} fill="#CBD5E1" />
+            <rect x={28} y={29} width={12} height={12} rx={1.5} fill={`url(#${gEpoxy})`} stroke="#94A3B8" strokeWidth={0.7} />
+            {/* Signature ESP-12E silver module + gold meander PCB antenna on right */}
+            <rect x={47} y={22} width={22} height={26} rx={1.8} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            <rect x={69} y={22} width={14} height={26} rx={1.4} fill="#0F172A" />
+            <path d="M 72 26 H 80 V 31 H 72 V 36 H 80 V 41 H 72 V 45 H 80" fill="none" stroke="#F59E0B" strokeWidth={1.5} />
+            <circle cx={58} cy={35} r={1.6} fill="#38BDF8" />
+            <ThumbMountHoles x1={13} y1={15} x2={83} y2={55} />
+          </g>
+        );
+
+      case 'raspberry-pi-4':
+        return (
+          <g>
+            {/* Classic Raspberry Pi 5 Lush Green rounded board */}
+            <rect x={8} y={10} width={79} height={50} rx={5.5} fill="#15803D" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+            {/* Unmistakable 40-pin (2x20) dual-row gold GPIO block across top */}
+            <rect x={16} y={12} width={48} height={7} rx={1.2} fill="#181C24" />
+            <line x1={19} y1={14.2} x2={61} y2={14.2} stroke="#EAB308" strokeWidth={1.5} strokeDasharray="1.8 1.5" />
+            <line x1={19} y1={17} x2={61} y2={17} stroke="#EAB308" strokeWidth={1.5} strokeDasharray="1.8 1.5" />
+            {/* Shiny BCM2712 mirror silicon die + smaller RP1 I/O controller */}
+            <rect x={28} y={25} width={18} height={18} rx={2} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.9} />
+            <rect x={32} y={29} width={10} height={10} rx={1} fill="#334155" />
+            <rect x={52} y={28} width={10} height={10} rx={1.2} fill={`url(#${gEpoxy})`} stroke="#94A3B8" strokeWidth={0.6} />
+            {/* Iconic 3 protruding silver ports on right: RJ45 + 2 blue USB3 + 2 black USB2 */}
+            <rect x={71} y={14} width={19} height={12} rx={1.5} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.9} />
+            <rect x={71} y={29} width={19} height={12} rx={1.5} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.9} />
+            <rect x={85} y={31.5} width={4} height={7} rx={0.6} fill="#2563EB" />
+            <rect x={71} y={44} width={19} height={12} rx={1.5} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.9} />
+            <rect x={85} y={46.5} width={4} height={7} rx={0.6} fill="#1E293B" />
+            {/* Bottom USB-C power + Dual Micro-HDMI + DSI/CSI camera connectors */}
+            <rect x={16} y={53} width={11} height={6} rx={1} fill={`url(#${gSteel})`} />
+            <rect x={31} y={54} width={9} height={5} rx={1} fill="#CBD5E1" />
+            <rect x={44} y={54} width={9} height={5} rx={1} fill="#CBD5E1" />
+            <rect x={58} y={43} width={4} height={13} rx={0.8} fill="#F8FAFC" stroke="#475569" strokeWidth={0.5} />
+            <ThumbMountHoles x1={13} y1={22} x2={66} y2={49} />
+          </g>
+        );
+
+      case 'raspberry-pi-pico':
+        return (
+          <g>
+            {/* Slim vivid green Raspberry Pi Pico 2 W */}
+            <rect x={11} y={19} width={76} height={32} rx={3.5} fill="#16A34A" stroke="rgba(255,255,255,0.32)" strokeWidth={1.1} />
+            {/* Castellated semi-circle gold GPIO pads along top & bottom */}
+            {Array.from({ length: 16 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={19 + i * 4.1} cy={20.5} r={1.4} fill={`url(#${gGold})`} />
+                <circle cx={19 + i * 4.1} cy={49.5} r={1.4} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            <rect x={6} y={28} width={12} height={14} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            {/* Signature white oval BOOTSEL button */}
+            <rect x={23} y={28} width={8} height={11} rx={2.5} fill="#F8FAFC" stroke="#94A3B8" strokeWidth={0.8} />
+            <ellipse cx={27} cy={33.5} rx={2.2} ry={3} fill="#E2E8F0" stroke="#64748B" strokeWidth={0.5} />
+            {/* Center square RP2350 QFN chip + Silver CYW43439 Wireless Shield + Triangular Wi-Fi antenna! */}
+            <rect x={38} y={27} width={15} height={15} rx={1.5} fill={`url(#${gEpoxy})`} stroke="#CBD5E1" strokeWidth={0.8} />
+            <rect x={58} y={26} width={17} height={17} rx={1.8} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            <polygon points="77,29 85,35 77,41" fill="none" stroke="#ECFDF5" strokeWidth={1.6} />
+          </g>
+        );
+
+      case 'stm32-bluepill':
+        return (
+          <g>
+            {/* Classic Cobalt Blue STM32 Blue/Black Pill PCB */}
+            <rect x={11} y={17} width={75} height={36} rx={4} fill="#1D4ED8" stroke="rgba(255,255,255,0.3)" strokeWidth={1.1} />
+            {Array.from({ length: 14 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={20 + i * 4.2} cy={20.5} r={1.4} fill={`url(#${gGold})`} />
+                <circle cx={20 + i * 4.2} cy={49.5} r={1.4} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            <ThumbUsbC x={5} y={27} w={12} h={16} metalGrad={gSteel} />
+            {/* Iconic 45-degree rotated STM32 ARM LQFP-48 */}
+            <g transform="rotate(45 48 35)">
+              <rect x={38.5} y={25.5} width={19} height={19} rx={1.8} fill={`url(#${gEpoxy})`} stroke="#CBD5E1" strokeWidth={0.9} />
+            </g>
+            {/* Signature Yellow BOOT0 / BOOT1 jumper pin blocks */}
+            <rect x={23} y={28} width={8} height={14} rx={1.2} fill="#FACC15" stroke="#854D0E" strokeWidth={0.7} />
+            <circle cx={27} cy={32} r={1.2} fill="#1E293B" />
+            <circle cx={27} cy={38} r={1.2} fill="#1E293B" />
+            {/* Right-edge 4-pin SWD Debug Header */}
+            {[29, 33, 37, 41].map((sy) => (
+              <circle key={sy} cx={82} cy={sy} r={1.3} fill={`url(#${gGold})`} />
+            ))}
+            <rect x={63} y={31} width={10} height={8} rx={1} fill="#F8FAFC" />
+            <circle cx={68} cy={35} r={2} fill="#0F172A" />
+          </g>
+        );
+
+      case 'esp32-s3-ai':
+      case 'esp32-cam': {
+        const isCam = board.id === 'esp32-cam';
+        return (
+          <g>
+            <rect x={11} y={12} width={76} height={46} rx={4.5} fill={board.pcbColor} stroke="rgba(255,255,255,0.24)" strokeWidth={1.1} />
+            {Array.from({ length: 12 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={22 + i * 5} cy={15.5} r={1.35} fill={`url(#${gGold})`} />
+                <circle cx={22 + i * 5} cy={54.5} r={1.35} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            {isCam ? (
+              <>
+                {/* Silver MicroSD cage + High-Brightness Amber Flash LED + OV2640 Camera Lens! */}
+                <rect x={16} y={22} width={22} height={26} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.9} />
+                <rect x={71} y={19} width={10} height={10} rx={2} fill="#FEF08A" stroke="#CA8A04" strokeWidth={0.9} />
+                <circle cx={76} cy={24} r={3.2} fill="#FACC15" />
+              </>
+            ) : (
+              <>
+                <ThumbUsbC x={5} y={27} w={13} h={16} metalGrad={gSteel} />
+                <rect x={22} y={22} width={24} height={26} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.9} />
+              </>
+            )}
+            {/* Unmistakable Camera Barrel + Sapphire Blue Optical Lens */}
+            <rect x={49} y={21} width={26} height={28} rx={3} fill="#181C24" stroke="#475569" strokeWidth={1} />
+            <circle cx={62} cy={35} r={10} fill="#0B0E14" stroke="#94A3B8" strokeWidth={1.2} />
+            <circle cx={62} cy={35} r={6.2} fill="#1E3A8A" stroke="#60A5FA" strokeWidth={0.8} />
+            <circle cx={60} cy={33} r={2} fill="rgba(255,255,255,0.55)" />
+          </g>
+        );
+      }
+
+      case 'esp32-c3-mini':
+        return (
+          <g>
+            {/* Compact SuperMini Red-Accent Thumbnail PCB */}
+            <rect x={22} y={12} width={52} height={46} rx={4.5} fill={board.pcbColor} stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+            <ThumbUsbC x={16} y={27} w={13} h={16} metalGrad={gSteel} />
+            {Array.from({ length: 8 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={31 + i * 5.2} cy={15.5} r={1.45} fill={`url(#${gGold})`} />
+                <circle cx={31 + i * 5.2} cy={54.5} r={1.45} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            {/* Signature small ceramic red Wi-Fi antenna block on right edge */}
+            <rect x={63} y={22} width={8} height={22} rx={1.6} fill="#EF4444" stroke="#FCA5A5" strokeWidth={0.8} />
+            <rect x={39} y={25} width={19} height={19} rx={2} fill={`url(#${gEpoxy})`} stroke="#94A3B8" strokeWidth={0.8} />
+            <rect x={31} y={23} width={5} height={5} rx={1} fill="#F8FAFC" />
+            <rect x={31} y={42} width={5} height={5} rx={1} fill="#F8FAFC" />
+          </g>
+        );
+
+      case 'esp32-c6-matter':
+        return (
+          <g>
+            {/* Emerald green Thread/Matter dual-USB-C board + RGB NeoPixel LED */}
+            <rect x={10} y={12} width={76} height={46} rx={4} fill="#065F46" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+            <ThumbUsbC x={5} y={19} w={13} h={13} metalGrad={gSteel} />
+            <ThumbUsbC x={5} y={38} w={13} h={13} metalGrad={gSteel} />
+            {Array.from({ length: 13 }).map((_, i) => (
+              <g key={i}>
+                <circle cx={21 + i * 4.7} cy={15.5} r={1.35} fill={`url(#${gGold})`} />
+                <circle cx={21 + i * 4.7} cy={54.5} r={1.35} fill={`url(#${gGold})`} />
+              </g>
+            ))}
+            <rect x={28} y={28} width={9} height={9} rx={1.5} fill="#A855F7" stroke="#F5D0FE" strokeWidth={0.9} />
+            <rect x={48} y={21} width={24} height={28} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            <rect x={72} y={21} width={11} height={28} rx={1.2} fill="#0F172A" />
+            <path d="M 74 26 H 81 V 32 H 74 V 38 H 81 V 44 H 74" fill="none" stroke="#EAB308" strokeWidth={1.4} />
+          </g>
+        );
+
+      case 'jetson-orin-nano':
+        return (
+          <g>
+            {/* NVIDIA Forest-Green AI Carrier with Iconic Large Anodized Blower Fan Heatsink! */}
+            <rect x={8} y={9} width={80} height={52} rx={5} fill="#14532D" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+            <rect x={14} y={11} width={44} height={6} rx={1} fill="#141820" />
+            <line x1={17} y1={14} x2={55} y2={14} stroke="#EAB308" strokeWidth={1.6} strokeDasharray="2 1.8" />
+            {/* Large dark anodized heatsink block + circular turbo fan shroud in center */}
+            <rect x={20} y={20} width={46} height={36} rx={3.5} fill="#181C24" stroke="#475569" strokeWidth={1.1} />
+            {[24, 29, 34, 39, 44, 49, 54, 59].map((fx) => (
+              <line key={fx} x1={fx} y1={21} x2={fx} y2={55} stroke="#2E3545" strokeWidth={1.5} />
+            ))}
+            <circle cx={43} cy={38} r={14} fill="#0F131A" stroke="#64748B" strokeWidth={1.1} />
+            <circle cx={43} cy={38} r={5.2} fill="#22C55E" stroke="#86EFAC" strokeWidth={0.8} />
+            {/* Gigabit LAN + Stacked Blue USB 3.2 + DisplayPort on right edge */}
+            <rect x={72} y={15} width={18} height={13} rx={1.5} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.9} />
+            <rect x={72} y={31} width={18} height={12} rx={1.5} fill={`url(#${gSteel})`} stroke="#475569" strokeWidth={0.9} />
+            <rect x={86} y={33} width={4} height={8} rx={0.6} fill="#06B6D4" />
+            <rect x={72} y={46} width={18} height={10} rx={1.5} fill="#1E293B" stroke="#64748B" strokeWidth={0.8} />
+          </g>
+        );
+
+      case 'pc-atx-motherboard':
+      case 'gaming-atx-mobo': {
+        const isGaming = board.id === 'gaming-atx-mobo';
+        return (
+          <g>
+            {/* Square ATX Motherboard silhouette */}
+            <rect x={14} y={7} width={70} height={56} rx={4} fill={board.pcbColor} stroke="rgba(255,255,255,0.24)" strokeWidth={1.1} />
+            {/* Rear I/O Armor + VRM Heatsink */}
+            <rect x={12} y={11} width={11} height={30} rx={1.5} fill={isGaming ? '#1E293B' : `url(#${gSteel})`} stroke="#64748B" strokeWidth={0.9} />
+            <rect x={28} y={10} width={22} height={7} rx={1.5} fill={isGaming ? '#334155' : '#475569'} />
+            {/* Silver CPU LGA Socket */}
+            <rect x={28} y={20} width={21} height={21} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={1} />
+            <rect x={32} y={24} width={13} height={13} rx={1.2} fill={`url(#${gGold})`} />
+            {/* 4 Vertical DDR5 / DDR4 RAM Slots */}
+            {[55, 60, 65, 70].map((rx, idx) => (
+              <rect
+                key={rx}
+                x={rx}
+                y={12}
+                width={3.2}
+                height={26}
+                rx={0.7}
+                fill={isGaming ? (idx % 2 === 0 ? '#38BDF8' : '#1E293B') : (idx % 2 === 0 ? '#2563EB' : '#0F172A')}
+              />
+            ))}
+            {/* Steel-armored PCIe x16 Graphics Slot + Shiny CR2032 CMOS Battery + Chipset Heatsink */}
+            <rect x={22} y={46} width={38} height={5} rx={1} fill={`url(#${gSteel})`} stroke="#94A3B8" strokeWidth={0.7} />
+            <rect x={24} y={47.8} width={34} height={1.5} fill="#0F172A" />
+            <circle cx={27} cy={56.5} r={4.2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            <rect x={63} y={46} width={16} height={13} rx={2} fill={isGaming ? '#1E293B' : '#334155'} stroke={isGaming ? '#38BDF8' : '#64748B'} strokeWidth={0.9} />
+            <ThumbMountHoles x1={18} y1={11} x2={80} y2={59} />
+          </g>
+        );
+      }
+
+      default: {
+        // Custom AI-generated board thumbnail with shortName badge & realistic pins
+        const isMobo = board.category === 'motherboard';
+        const isSbc = board.category === 'sbc';
+        return (
+          <g>
+            <rect x={9} y={10} width={78} height={50} rx={5.5} fill={board.pcbColor} stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+            <ThumbUsbC x={4} y={26} w={13} h={16} metalGrad={gSteel} />
+            {isMobo || isSbc ? (
+              <rect x={18} y={12} width={52} height={6} rx={1} fill="#141820" />
+            ) : (
+              <>
+                <rect x={22} y={11.5} width={52} height={5} rx={1} fill="#141820" />
+                <rect x={22} y={53.5} width={52} height={5} rx={1} fill="#141820" />
+                <line x1={25} y1={14} x2={71} y2={14} stroke="#D4AF37" strokeWidth={1.5} strokeDasharray="2 2.2" />
+                <line x1={25} y1={56} x2={71} y2={56} stroke="#D4AF37" strokeWidth={1.5} strokeDasharray="2 2.2" />
+              </>
+            )}
+            <rect x={34} y={24} width={22} height={22} rx={2} fill={`url(#${gEpoxy})`} stroke="#64748B" strokeWidth={0.8} />
+            <text x={45} y={37} textAnchor="middle" fill="#E2E8F0" fontSize={5.5} fontFamily="IBM Plex Mono, monospace" fontWeight={700}>
+              {board.shortName.slice(0, 6).toUpperCase()}
+            </text>
+            <rect x={63} y={25} width={15} height={18} rx={2} fill={`url(#${gSteel})`} stroke="#64748B" strokeWidth={0.8} />
+            <ThumbMountHoles x1={14} y1={15} x2={82} y2={55} />
+          </g>
+        );
+      }
+    }
+  };
 
   return (
     <div
@@ -813,75 +1260,28 @@ export const BoardThumbnail: React.FC<BoardThumbnailProps> = React.memo(({
       }
     >
       <svg
-        viewBox="0 0 96 68"
-        className="w-full h-full select-none drop-shadow-[0_3px_5px_rgba(15,23,42,0.22)]"
+        viewBox="0 0 96 70"
+        className="w-full h-full select-none drop-shadow-[0_3px_6px_rgba(15,23,42,0.28)]"
         aria-hidden="true"
       >
-        {/* PCB FR4 substrate with realistic rounded corners & subtle bevel */}
-        <rect x="8" y="8" width="80" height="52" rx="6" fill={board.pcbColor} />
-        <rect
-          x="9.5"
-          y="9.5"
-          width="77"
-          height="49"
-          rx="5"
-          fill="none"
-          stroke="rgba(255,255,255,0.24)"
-          strokeWidth="1.2"
-        />
-
-        {isMobo ? (
-          <>
-            {/* ATX Rear I/O + VRM heatsink + CPU socket + RAM slots + PCIe */}
-            <rect x="10" y="14" width="12" height="32" rx="1.5" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
-            <rect x="26" y="13" width="22" height="7" rx="1.5" fill="#1E293B" />
-            <rect x="28" y="24" width="20" height="20" rx="2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1" />
-            <rect x="32" y="28" width="12" height="12" rx="1" fill="#D4AF37" opacity="0.85" />
-            {[54, 59, 64, 69].map((rx) => (
-              <rect key={rx} x={rx} y="15" width="3" height="24" rx="0.8" fill={rx % 2 === 0 ? '#1E2430' : board.pcbAccent} />
-            ))}
-            <rect x="24" y="48" width="46" height="4.5" rx="1" fill="#CBD5E1" />
-            <rect x="26" y="49.5" width="42" height="1.5" fill="#0F172A" />
-          </>
-        ) : isSbc ? (
-          <>
-            {/* 40-pin GPIO header + SoC heatsink + Stacked USB/Ethernet ports */}
-            <rect x="16" y="11" width="50" height="5.5" rx="1.2" fill="#181D26" />
-            <line x1="19" y1="13.8" x2="63" y2="13.8" stroke="#D4AF37" strokeWidth="1.8" strokeDasharray="2.2 2.2" />
-            <rect x="30" y="24" width="24" height="22" rx="2.5" fill="#1E2430" stroke="#475569" strokeWidth="1" />
-            <rect x="70" y="16" width="18" height="12" rx="1.8" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
-            <rect x="70" y="31" width="18" height="11" rx="1.8" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
-            <rect x="70" y="44" width="18" height="11" rx="1.8" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.9" />
-            <rect x="16" y="51" width="16" height="6" rx="1.2" fill="#94A3B8" />
-            <rect x="38" y="51" width="14" height="6" rx="1.2" fill="#94A3B8" />
-          </>
-        ) : (
-          <>
-            {/* Microcontroller headers + USB + MCU + RF shield/crystal */}
-            <rect x="24" y="11" width="48" height="5.5" rx="1.2" fill="#181D26" />
-            <rect x="26" y="51.5" width="44" height="5.5" rx="1.2" fill="#181D26" />
-            <line x1="27" y1="13.8" x2="69" y2="13.8" stroke="#D4AF37" strokeWidth="1.6" strokeDasharray="2.5 2.5" />
-            <line x1="29" y1="54.2" x2="67" y2="54.2" stroke="#D4AF37" strokeWidth="1.6" strokeDasharray="2.5 2.5" />
-            <rect x="4" y="24" width="14" height="20" rx="2.5" fill="#CBD5E1" stroke="#64748B" strokeWidth="1" />
-            <rect x="6" y="28" width="7" height="12" rx="1" fill="#94A3B8" />
-            <rect x="40" y="23" width="22" height="22" rx="2.5" fill="#1E2430" stroke="#475569" strokeWidth="1" />
-            <circle cx="44" cy="27" r="1.4" fill="#94A3B8" />
-            <rect x="68" y="24" width="14" height="16" rx="2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="0.9" />
-          </>
-        )}
-
-        {/* Corner gold mounting pads */}
-        <circle cx="14.5" cy="14.5" r="2.6" fill="#D4AF37" />
-        <circle cx="14.5" cy="14.5" r="1.3" fill="#1E293B" />
-        <circle cx="81.5" cy="14.5" r="2.6" fill="#D4AF37" />
-        <circle cx="81.5" cy="14.5" r="1.3" fill="#1E293B" />
-        <circle cx="14.5" cy="53.5" r="2.6" fill="#D4AF37" />
-        <circle cx="14.5" cy="53.5" r="1.3" fill="#1E293B" />
-        <circle cx="81.5" cy="53.5" r="2.6" fill="#D4AF37" />
-        <circle cx="81.5" cy="53.5" r="1.3" fill="#1E293B" />
-
-        {/* Status power LED */}
-        <circle cx="24" cy="34" r="2" fill={board.pcbAccent || '#22C55E'} />
+        <defs>
+          <linearGradient id={gSteel} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#F1F5F9" />
+            <stop offset="50%" stopColor="#CBD5E1" />
+            <stop offset="100%" stopColor="#94A3B8" />
+          </linearGradient>
+          <linearGradient id={gEpoxy} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#334155" />
+            <stop offset="45%" stopColor="#141820" />
+            <stop offset="100%" stopColor="#07090F" />
+          </linearGradient>
+          <linearGradient id={gGold} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#FEF08A" />
+            <stop offset="55%" stopColor="#EAB308" />
+            <stop offset="100%" stopColor="#A16207" />
+          </linearGradient>
+        </defs>
+        {renderAuthenticBoard()}
       </svg>
     </div>
   );

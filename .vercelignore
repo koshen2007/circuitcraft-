@@ -1,0 +1,8 @@
+node_modules
+.aistudio
+.git
+dist
+*.log
+.env
+.env.local
+.env.*.local

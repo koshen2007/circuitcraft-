@@ -1,0 +1,8 @@
+{
+  "name": "CircuitCraft",
+  "description": "Interactive microcontroller and motherboard circuit builder, simulator, and multilingual step-by-step hardware assembly guide for Arduino, ESP32, Raspberry Pi, and electronics components.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

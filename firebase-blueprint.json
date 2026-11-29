@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Persistent hardware lab profile, preferences, completed missions, coding lessons, and 3D arcade high scores for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the CircuitCraft lab header.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL from Google Sign-In.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "preferredLang": {
+          "type": "string",
+          "description": "Selected UI language code.",
+          "enum": ["hinglish", "en", "hi", "bn", "ta", "te", "mr", "gu", "ur", "es", "fr", "ar"],
+          "maxLength": 16
+        },
+        "preferredTheme": {
+          "type": "string",
+          "description": "Selected color theme.",
+          "enum": ["light", "dark"],
+          "maxLength": 16
+        },
+        "completedMissionIds": {
+          "type": "array",
+          "description": "List of completed guided hardware mission IDs (max 60)."
+        },
+        "completedCodeIds": {
+          "type": "array",
+          "description": "List of completed coding challenge and lesson IDs (max 80)."
+        },
+        "bestArcadeScore": {
+          "type": "number",
+          "description": "Highest score achieved in Signal Rush 3D game."
+        },
+        "bestArcadeWave": {
+          "type": "number",
+          "description": "Highest wave reached in Signal Rush 3D game."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile sync."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "preferredLang",
+        "preferredTheme",
+        "completedMissionIds",
+        "completedCodeIds",
+        "bestArcadeScore",
+        "bestArcadeWave",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedCircuitProject": {
+      "title": "SavedCircuitProject",
+      "description": "A user-saved interactive circuit schematic, placed components, wires, GPIO states, and firmware code.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique project identifier matching the Firestore document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this saved circuit.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable name of the saved circuit project.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "boardId": {
+          "type": "string",
+          "description": "Identifier of the target microcontroller or motherboard.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "boardName": {
+          "type": "string",
+          "description": "Display name of the target board.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "components": {
+          "type": "array",
+          "description": "Native list of placed component objects on the workbench (max 40)."
+        },
+        "wires": {
+          "type": "array",
+          "description": "Native list of jumper wire connections (max 100)."
+        },
+        "activeGpioPins": {
+          "type": "array",
+          "description": "List of active HIGH GPIO pin IDs (max 40)."
+        },
+        "codeLanguage": {
+          "type": "string",
+          "description": "Programming language used for the circuit firmware.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "codeSnippet": {
+          "type": "string",
+          "description": "Source code associated with the saved circuit.",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "savedAt": {
+          "type": "number",
+          "description": "Client epoch milliseconds timestamp for sorting saved circuits."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the project was first saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest project save."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "boardId",
+        "boardName",
+        "components",
+        "wires",
+        "activeGpioPins",
+        "codeLanguage",
+        "codeSnippet",
+        "savedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private owner-only user profile storing CircuitCraft XP progress, preferences, and 3D game high scores."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/SavedCircuitProject"
+      },
+      "description": "Owner-only subcollection of saved circuit workbench projects synced across devices."
+    }
+  }
+}

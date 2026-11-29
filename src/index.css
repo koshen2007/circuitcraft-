@@ -1,0 +1,286 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================================
+   CircuitCraft Dual-Theme Design System
+   - Light (Default): Crisp White, Warm Cream Paper, Deep Navy Blue + tactile paper/dot texture
+   - Dark: True Pitch/Obsidian Black + crisp fine dotted drafting texture + curated hardware accents
+   ============================================================================ */
+:root {
+  --cc-canvas: #F4EFE6;
+  --cc-surface: #FFFFFF;
+  --cc-surface-soft: #FAF7F1;
+  --cc-cream: #EFE8DB;
+  --cc-border: #DDD4C4;
+  --cc-border-strong: #C6BAA6;
+  --cc-navy: #0F2143;
+  --cc-navy-hover: #17305F;
+  --cc-ink: #0F2143;
+  --cc-ink-muted: #4D5E78;
+  --cc-accent-cobalt: #1E56C5;
+  --cc-accent-copper: #B86022;
+  --cc-accent-emerald: #0E7D56;
+  --cc-accent-crimson: #C53045;
+
+  /* 2D SVG drafting canvas label tokens (automatically legible in both themes) */
+  --cc-svg-label-fill: #0F2143;
+  --cc-svg-label-stroke: #FCF9F3;
+  --cc-svg-pin-fill: #0F2143;
+  --cc-svg-pin-stroke: #FCF9F3;
+  --cc-svg-pad-stroke: #0F2143;
+  --cc-rail-bg: #FBF9F4;
+  --cc-rail-border: #C9BFA9;
+  --cc-rail-hole: #E4DCCB;
+  --cc-rail-hole-stroke: #9A8F7A;
+}
+
+.dark {
+  --cc-canvas: #07080A;
+  --cc-surface: #0E1015;
+  --cc-surface-soft: #13161D;
+  --cc-cream: #181C25;
+  --cc-border: #232833;
+  --cc-border-strong: #323949;
+  --cc-navy: #1E3A6E;
+  --cc-navy-hover: #284B8C;
+  --cc-ink: #F5F2EB;
+  --cc-ink-muted: #9BA4B5;
+  --cc-accent-cobalt: #5294FF;
+  --cc-accent-copper: #E59A4B;
+  --cc-accent-emerald: #26C485;
+  --cc-accent-crimson: #F25769;
+
+  --cc-svg-label-fill: #F5F2EB;
+  --cc-svg-label-stroke: #07080A;
+  --cc-svg-pin-fill: #F5F2EB;
+  --cc-svg-pin-stroke: #07080A;
+  --cc-svg-pad-stroke: #07080A;
+  --cc-rail-bg: #111520;
+  --cc-rail-border: #2B3345;
+  --cc-rail-hole: #1D2332;
+  --cc-rail-hole-stroke: #444F68;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--cc-canvas);
+    color: var(--cc-ink);
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    letter-spacing: 0.004em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+    transition:
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.972);
+  }
+
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--cc-accent-cobalt);
+    outline-offset: 2px;
+  }
+}
+
+/* Tactile App Shell Texture:
+   - Light mode: Warm architectural cream paper with ultra-fine linen weave + subtle navy drafting dots
+   - Dark mode: True pitch black with crisp fine precision dot-matrix texture */
+.cc-shell-texture {
+  background-color: #F4EFE6;
+  background-image:
+    radial-gradient(rgba(15, 33, 67, 0.085) 1px, transparent 1px),
+    repeating-linear-gradient(
+      0deg,
+      rgba(15, 33, 67, 0.014) 0px,
+      rgba(15, 33, 67, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  background-size: 24px 24px, 100% 4px;
+}
+
+.dark .cc-shell-texture {
+  background-color: #07080A;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px),
+    radial-gradient(rgba(82, 148, 255, 0.09) 1px, transparent 1px);
+  background-size: 20px 20px, 80px 80px;
+  background-position: 0 0, 10px 10px;
+}
+
+/* Tactile Architectural Drafting Surface for 2D Workbench & X-Ray Stage:
+   - Light mode: Warm ivory blueprint sheet with crisp navy micro-dots + major dot intersections
+   - Dark mode: Pitch obsidian matte black with precision dotted engineering grid */
+.workbench-grid {
+  background-color: #FCF9F3;
+  background-image:
+    radial-gradient(rgba(15, 33, 67, 0.2) 1.05px, transparent 1.05px),
+    radial-gradient(rgba(184, 96, 34, 0.16) 1.4px, transparent 1.4px);
+  background-size: 22px 22px, 110px 110px;
+}
+
+.dark .workbench-grid {
+  background-color: #08090C;
+  background-image:
+    radial-gradient(rgba(245, 242, 235, 0.17) 1.05px, transparent 1.05px),
+    radial-gradient(rgba(82, 148, 255, 0.24) 1.45px, transparent 1.45px);
+  background-size: 22px 22px, 110px 110px;
+}
+
+/* Subtle cream cardstock panel accent for featured cards / inspector headers */
+.cc-paper-card {
+  background-color: #FAF7F0;
+  background-image: radial-gradient(rgba(15, 33, 67, 0.055) 0.9px, transparent 0.9px);
+  background-size: 16px 16px;
+}
+
+.dark .cc-paper-card {
+  background-color: #111319;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 0.9px, transparent 0.9px);
+  background-size: 16px 16px;
+}
+
+/* Clean Dual-Theme Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #C7BCA9 transparent;
+}
+
+.dark * {
+  scrollbar-color: #2B3140 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #C7BCA9;
+  border-radius: 9999px;
+}
+
+.dark *::-webkit-scrollbar-thumb {
+  background-color: #2B3140;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #9C8F7A;
+}
+
+.dark *::-webkit-scrollbar-thumb:hover {
+  background-color: #40485C;
+}
+
+/* Wire current pulse animation */
+@keyframes wire-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.wire-flow-active {
+  stroke-dasharray: 6 6;
+  animation: wire-flow 0.65s linear infinite;
+}
+
+/* Target pin highlight ring for step-by-step guidance */
+@keyframes pin-guide-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.22);
+  }
+}
+
+.pin-guide-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pin-guide-pulse 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Spinning DC motor shaft */
+@keyframes motor-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.motor-spinning {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: motor-spin 0.45s linear infinite;
+}
+
+/* Defer offscreen layout & paint for below-the-fold editorial sections during 3D orbiting & scrolling */
+.cc-section-lazy {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 780px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled),
+  select:not(:disabled) {
+    transition: none;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
+  .wire-flow-active,
+  .pin-guide-ring,
+  .motor-spinning {
+    animation: none;
+  }
+}

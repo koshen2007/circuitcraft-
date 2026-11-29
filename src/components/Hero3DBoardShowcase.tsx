@@ -278,7 +278,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         target: [0, 0.1, 0],
       },
       bottom: {
-        pos: [0, -7.2 * portraitScale, 3.2 * portraitScale],
+        pos: [0, -8.8 * portraitScale, 3.8 * portraitScale],
         target: [0, 0.05, 0],
       },
       front: {
@@ -518,22 +518,20 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     highlightBoxRef.current = highlightBox;
 
     let rafId = 0;
-    let renderPending = false;
+    let loopRunning = false;
+    let needsRender = false;
     let destroyed = false;
+    let isUpdatingControls = false;
     let lastFrameMs = performance.now();
     let lastPinProjectMs = 0;
     let settleFramesLeft = 0;
     const prevCamPos = new THREE.Vector3();
     const prevTarget = new THREE.Vector3();
 
-    const afterDraw = (fn: () => void) => {
-      rafId = requestAnimationFrame(fn);
-    };
-
     const drawFrame = () => {
-      renderPending = false;
-      if (destroyed) return;
-      if (!isInViewRef.current) {
+      rafId = 0;
+      if (destroyed || !isInViewRef.current) {
+        loopRunning = false;
         setHero3DInteracting(false);
         return;
       }
@@ -541,15 +539,17 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       const now = performance.now();
       // Yield GPU completely while the user is actively scrolling the page on mobile/desktop
       if (now < scrollPausedUntilRef.current && !isOrbitingRef.current && !cameraGoalRef.current) {
+        loopRunning = false;
         setHero3DInteracting(false);
         return;
       }
 
+      needsRender = false;
       const rawDeltaMs = now - lastFrameMs;
       const dt = Math.min(0.05, Math.max(0.001, rawDeltaMs / 1000));
       lastFrameMs = now;
 
-      let needsNext = false;
+      let cameraMoving = false;
       const goal = cameraGoalRef.current;
       if (goal) {
         const elapsedMs = now - goal.startedAtMs;
@@ -569,21 +569,26 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
           controls.target.copy(goal.target);
           cameraGoalRef.current = null;
         } else {
-          needsNext = true;
+          cameraMoving = true;
         }
       }
 
-      if (latestRef.current.autoRotate && !isSw && !goal) {
+      const autoRotating = Boolean(latestRef.current.autoRotate && !isSw && !goal);
+      if (autoRotating) {
         controls.autoRotate = true;
         controls.autoRotateSpeed = 1.4;
-        needsNext = true;
       } else {
         controls.autoRotate = false;
       }
 
       prevCamPos.copy(camera.position);
       prevTarget.copy(controls.target);
-      controls.update();
+      isUpdatingControls = true;
+      try {
+        controls.update();
+      } finally {
+        isUpdatingControls = false;
+      }
 
       // Cleanly hide desk mat, bench props & ground shadow when inspecting PCB underside; boost underside light!
       const viewingTop = camera.position.y >= 0.02;
@@ -602,10 +607,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         camera.position.distanceToSquared(prevCamPos) +
         controls.target.distanceToSquared(prevTarget);
 
-      if (isOrbitingRef.current || dampedDeltaSq > 1e-5 || settleFramesLeft > 0) {
-        needsNext = true;
-        if (settleFramesLeft > 0) settleFramesLeft -= 1;
-      }
+      if (settleFramesLeft > 0) settleFramesLeft -= 1;
 
       const renderT0 = performance.now();
       renderer.render(scene, camera);
@@ -613,17 +615,12 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
 
       if (isOrbitingRef.current || Boolean(goal)) {
         const { nextState, dprChanged } = stepAdaptiveDpr(dprState, renderMs);
-        if (dprChanged && nextState.currentDpr < dprState.currentDpr) {
-          dprState = nextState;
-          renderer.setPixelRatio(nextState.currentDpr);
-          if (!perfDegradedRef.current) {
-            perfDegradedRef.current = true;
-            renderer.shadowMap.enabled = false;
-            scene.environmentIntensity = 0.28;
-            if (propsGroupRef.current) propsGroupRef.current.visible = false;
-          }
-        } else {
-          dprState = nextState;
+        dprState = nextState;
+        if (dprChanged && !perfDegradedRef.current) {
+          perfDegradedRef.current = true;
+          renderer.shadowMap.enabled = false;
+          scene.environmentIntensity = 0.28;
+          if (propsGroupRef.current) propsGroupRef.current.visible = false;
         }
       }
 
@@ -651,10 +648,18 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         updateProjectedPins();
       }
 
-      if (needsNext && isInViewRef.current) {
-        renderPending = true;
-        afterDraw(drawFrame);
+      const needsNext =
+        needsRender ||
+        cameraMoving ||
+        autoRotating ||
+        isOrbitingRef.current ||
+        dampedDeltaSq > 1e-6 ||
+        settleFramesLeft > 0;
+
+      if (needsNext && isInViewRef.current && !destroyed) {
+        rafId = requestAnimationFrame(drawFrame);
       } else {
+        loopRunning = false;
         setHero3DInteracting(false);
       }
     };
@@ -664,8 +669,9 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       if (extraSettleFrames > 0) {
         settleFramesLeft = Math.max(settleFramesLeft, extraSettleFrames);
       }
-      if (!isInViewRef.current || renderPending) return;
-      renderPending = true;
+      needsRender = true;
+      if (!isInViewRef.current || loopRunning) return;
+      loopRunning = true;
       lastFrameMs = performance.now();
       rafId = requestAnimationFrame(drawFrame);
     };
@@ -692,7 +698,12 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       observer.observe(container);
     }
 
-    const onControlsChange = () => requestRender(0);
+    const onControlsChange = () => {
+      // Never spawn duplicate rAF loops from synchronous controls.update() inside drawFrame!
+      if (!isUpdatingControls) {
+        requestRender(0);
+      }
+    };
     const onControlsStart = () => {
       cameraGoalRef.current = null;
       setCameraPreset(null);

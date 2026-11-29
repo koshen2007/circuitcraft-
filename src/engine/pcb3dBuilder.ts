@@ -1974,11 +1974,13 @@ export function buildCompleteRealisticBoard(
     const solderConesInst = new THREE.InstancedMesh(padConeGeo, mats.solderTin, totalSolder);
     const tailPinsInst = new THREE.InstancedMesh(tailPinGeo, mats.goldPin, totalSolder);
 
-    const zTop = -profile.pcbD * 0.415;
-    const zBot = profile.pcbD * 0.415;
+    const mapBottomX = (cx: number) => (cx / 512 - 0.5) * (profile.pcbW - 0.04);
+    const mapBottomZ = (cy: number) => (0.5 - cy / 384) * (profile.pcbD - 0.04);
+    const zTop = mapBottomZ(36);
+    const zBot = mapBottomZ(348);
     let sIdx = 0;
     for (let i = 0; i < topPinCount; i++) {
-      const px = -profile.pcbW * 0.32 + (i / (topPinCount - 1)) * profile.pcbW * 0.68;
+      const px = mapBottomX(92 + i * 22);
       _dummy.position.set(px, -0.012, zTop);
       _dummy.rotation.set(Math.PI, 0, 0);
       _dummy.scale.set(1, 1, 1);
@@ -1992,7 +1994,7 @@ export function buildCompleteRealisticBoard(
       sIdx += 1;
     }
     for (let i = 0; i < botPinCount; i++) {
-      const px = -profile.pcbW * 0.24 + (i / (botPinCount - 1)) * profile.pcbW * 0.56;
+      const px = mapBottomX(114 + i * 22);
       _dummy.position.set(px, -0.012, zBot);
       _dummy.rotation.set(Math.PI, 0, 0);
       _dummy.scale.set(1, 1, 1);

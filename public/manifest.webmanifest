@@ -1,17 +1,23 @@
 {
-  "name": "CircuitCraft — Interactive Hardware & Circuit Simulator",
+  "name": "CircuitCraft (Circuit Craft) — 3D Hardware & Circuit Simulator",
   "short_name": "CircuitCraft",
-  "description": "Interactive microcontroller simulator, real-time 3D PCB visualizer, and multilingual electronics lab.",
+  "description": "Interactive 3D PCB workbench, online Arduino/ESP32/Raspberry Pi simulator, and multilingual electronics lab.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0B1528",
-  "theme_color": "#2563EB",
+  "background_color": "#070A12",
+  "theme_color": "#0F2143",
   "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/favicon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

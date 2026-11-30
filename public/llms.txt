@@ -1,0 +1,47 @@
+# CircuitCraft (Circuit Craft)
+> Free interactive 3D hardware lab, online microcontroller workbench, pinout inspector, and real-time circuit simulator supporting Arduino, ESP32, Raspberry Pi 5, STM32, sensors, transistors, and C/C++/Python execution in 12 languages.
+
+Website: https://circuitcraft-self.vercel.app/
+Compare Boards: https://circuitcraft-self.vercel.app/compare
+Circuit Workbench: https://circuitcraft-self.vercel.app/workbench
+3D Hardware Quiz: https://circuitcraft-self.vercel.app/quiz
+Sitemap: https://circuitcraft-self.vercel.app/sitemap.xml
+
+## Supported 3D Boards & Pinouts (15)
+- [ESP32-WROOM-32E (USB-C DevKit)](https://circuitcraft-self.vercel.app/boards/esp32-devkit): Modern USB-C dual-core Wi-Fi & Bluetooth ESP32-WROOM-32E board ideal for IoT, transistor motor drivers, and robotics (3.3V logic).
+- [Arduino Uno R4 WiFi (USB-C + LED Matrix)](https://circuitcraft-self.vercel.app/boards/arduino-uno): Latest-generation Arduino Uno R4 WiFi with 32-bit RA4M1 ARM MCU, USB-C, Qwiic I2C, built-in 12×8 LED Matrix, and onboard ESP32-S3 Wi-Fi.
+- [Arduino Nano ESP32 / R4 (USB-C)](https://circuitcraft-self.vercel.app/boards/arduino-nano): Modern USB-C breadboard-sized Arduino Nano with compact form factor for wearables, sensors, and transistor switches.
+- [Arduino Mega 2560](https://circuitcraft-self.vercel.app/boards/arduino-mega): High-capacity microcontroller board with 54 digital pins, 16 analog inputs, and 4 hardware UARTs for 3D printers and multi-motor robots.
+- [ESP8266 NodeMCU](https://circuitcraft-self.vercel.app/boards/esp8266-nodemcu): Affordable Wi-Fi IoT development board widely used for smart relays, wireless switches, and web-connected sensors.
+- [Raspberry Pi 5 (8GB · PCIe + Active Cooler)](https://circuitcraft-self.vercel.app/boards/raspberry-pi-4): Latest flagship Raspberry Pi 5 (8GB) featuring BCM2712 2.4GHz quad-core CPU, dedicated RP1 I/O chip, PCIe 2.0 FPC connector, and 40-pin 3.3V GPIO.
+- [Raspberry Pi Pico 2 W (RP2350 · Wi-Fi)](https://circuitcraft-self.vercel.app/boards/raspberry-pi-pico): Latest-generation Raspberry Pi Pico 2 W powered by RP2350 (150MHz Dual Cortex-M33/RISC-V) with onboard Wi-Fi, BLE 5.2, and MicroPython support.
+- [STM32F4 Black Pill (USB-C · 100MHz ARM)](https://circuitcraft-self.vercel.app/boards/stm32-bluepill): Modern USB-C 100MHz ARM Cortex-M4 STM32F411 Black Pill built for flight controllers, MOSFET PWM drivers, and industrial Embedded C.
+- [PC ATX Motherboard (Front Panel & I/O)](https://circuitcraft-self.vercel.app/boards/pc-atx-motherboard): Desktop ATX motherboard explorer focused on front-panel header wiring (PWR_SW, PWR_LED, SPEAKER), 5V/12V fan headers, and motherboard architecture.
+- [ESP32-S3 AI Vision & Voice (Wi-Fi + BLE 5)](https://circuitcraft-self.vercel.app/boards/esp32-s3-ai): Flagship AI-accelerated ESP32-S3 with vector neural-network instructions, 8MB PSRAM, Wi-Fi, BLE 5, RGB NeoPixel, and Dual USB-C for edge vision & voice AI.
+- [ESP32-CAM (OV2640 AI Camera + Wi-Fi)](https://circuitcraft-self.vercel.app/boards/esp32-cam): Compact Wi-Fi AI camera board with an OV2640 2MP lens, high-brightness flash LED, and MicroSD slot for live video streaming and face recognition.
+- [ESP32-C3 SuperMini (RISC-V Wi-Fi + BLE 5)](https://circuitcraft-self.vercel.app/boards/esp32-c3-mini): Thumb-sized RISC-V Wi-Fi & BLE 5 board with ceramic antenna and USB-C — ideal for wearables and compact smart-home nodes.
+- [ESP32-C6 (Wi-Fi 6 + Zigbee + Matter IoT)](https://circuitcraft-self.vercel.app/boards/esp32-c6-matter): Next-generation Wi-Fi 6, Zigbee 3.0, and Matter IoT board with Dual USB-C and onboard RGB LED for smart home hubs.
+- [NVIDIA Jetson Orin Nano (Edge AI Board)](https://circuitcraft-self.vercel.app/boards/jetson-orin-nano): Edge AI single-board supercomputer with 1024-core NVIDIA Ampere GPU, dual CSI cameras, and 40-pin GPIO for autonomous robotics.
+- [Gaming PC Motherboard (AM5 / DDR5 Full ATX)](https://circuitcraft-self.vercel.app/boards/gaming-atx-mobo): Full-featured Gaming ATX motherboard with CPU socket, 4× DDR5 DIMMs, armored PCIe x16 GPU slots, M.2 NVMe shield, ARGB header, PWM fan headers, and F_PANEL pins.
+
+## Interactive Circuit Projects & Wiring Guides (20)
+- [ESP32 + NPN Transistor DC Motor Driver](https://circuitcraft-self.vercel.app/projects/mission-esp32-transistor-motor): Use a BC547 NPN transistor, 1kΩ base resistor, and 1N4007 flyback diode to safely drive a 5V DC motor from ESP32.
+- [ESP32 Safe LED Blink Circuit](https://circuitcraft-self.vercel.app/projects/mission-esp32-led-blink): Master basic current limiting by wiring a 220Ω resistor in series with a 5mm Red LED on GPIO D2.
+- [Arduino Uno Ultrasonic Distance Alarm](https://circuitcraft-self.vercel.app/projects/mission-arduino-ultrasonic-alarm): Wire an HC-SR04 distance sensor, buzzer, and warning LED. Drag the distance slider below 25 cm to trigger the alarm.
+- [Auto Night Streetlight (LDR + Transistor)](https://circuitcraft-self.vercel.app/projects/mission-nano-night-lamp): Combine an LDR light sensor with an Arduino Nano and BC547 transistor switch to automatically illuminate a lamp in the dark.
+- [NodeMCU Smart Home Relay & I2C OLED](https://circuitcraft-self.vercel.app/projects/mission-nodemcu-relay-oled): Wire a push button, 5V relay module, and I2C OLED screen on ESP8266 NodeMCU for smart home appliance control.
+- [Raspberry Pi Climate Gauge (DHT11 + Servo)](https://circuitcraft-self.vercel.app/projects/mission-rpi-weather-servo): Read temperature from a DHT11 sensor on Raspberry Pi GPIO4 and move an SG90 Servo dial + OLED readout in Python.
+- [PC ATX Motherboard Front-Panel Wiring](https://circuitcraft-self.vercel.app/projects/mission-atx-front-panel): Master desktop PC assembly by wiring the Power Button, Power LED (with polarity), and BIOS POST Speaker to the ATX F_PANEL header.
+- [Drone Propulsion & Gyro Stabilizer (3S LiPo + ESC + BLDC)](https://circuitcraft-self.vercel.app/projects/mission-esp32-quadcopter-drone): Wire a 3S 11.1V LiPo pack, 30A Brushless ESC, 2200KV drone motor + propeller, and MPU6050 6-axis gyro to ESP32.
+- [Remote Control (RC) Car Drive System](https://circuitcraft-self.vercel.app/projects/mission-rc-car-l298n): Build a wireless RC car drive train using a 4×AA 6V battery pack, L298N motor driver, TT geared wheel, and RC receiver.
+- [Smart Thermal Cooling Fan (TIP122 Darlington + 9V Battery)](https://circuitcraft-self.vercel.app/projects/mission-smart-cooling-fan): Drive a high-airflow cooling fan from a 9V battery switched by a TIP122 Darlington transistor and DHT11 temp sensor.
+- [ESP32-S3 AI Vision Smart Door & LCD](https://circuitcraft-self.vercel.app/projects/mission-esp32s3-ai-smart-door): Build an AI-ready smart entrance using ESP32-S3, PIR motion detection, 5V relay, lamp bulb, and live 16×2 I2C LCD.
+- [ESP32-CAM Wi-Fi Security Alert System](https://circuitcraft-self.vercel.app/projects/mission-esp32cam-security): Trigger the ESP32-CAM flash LED, status indicator, and piezo buzzer alarm the moment PIR motion is detected.
+- [Breadboard Power Bus & 7-Segment Counter](https://circuitcraft-self.vercel.app/projects/mission-breadboard-7seg): Learn real breadboard rail distribution — split one 5V pin across a 7-segment display and status LED.
+- [ESP32-C6 Matter + IR Remote Smart Lamp](https://circuitcraft-self.vercel.app/projects/mission-esp32c6-ir-lamp): Control a room lamp with both an IR remote receiver and Wi-Fi 6 / Matter on the next-gen ESP32-C6.
+- [Level 01: ESP32-C3 First LED & 220Ω Safety](https://circuitcraft-self.vercel.app/projects/mission-esp32c3-first-led): Start from absolute zero — wire 3 jumpers with a 220Ω safety resistor and blink your first LED on ESP32-C3 RISC-V.
+- [Level 02: Raspberry Pi Pico 2 W MicroPython LED & Button](https://circuitcraft-self.vercel.app/projects/mission-pico2w-micropython-led): Wire a tactile push button and 220Ω LED on the latest Raspberry Pi Pico 2 W (RP2350) and run beginner MicroPython.
+- [Level 06: ESP32 + BC557 PNP High-Side Transistor](https://circuitcraft-self.vercel.app/projects/mission-esp32-pnp-transistor-led): Master the difference between NPN and PNP transistors — drive a high-side BC557 PNP switch from ESP32 USB-C.
+- [Level 13: STM32F4 ARM + IRLZ44N Power MOSFET Driver](https://circuitcraft-self.vercel.app/projects/mission-stm32-mosfet-motor): Upgrade from BJT transistors to a logic-level IRLZ44N N-MOSFET driven by STM32F4 hardware PWM in Embedded C.
+- [Level 14: NVIDIA Jetson Orin Nano Edge AI Thermal Control](https://circuitcraft-self.vercel.app/projects/mission-jetson-orin-ai-cooling): Master Edge AI hardware integration on Jetson Orin Nano — drive a 9V cooling fan via IRLZ44N MOSFET and alert buzzer in Python.
+- [Level 15: Gaming AM5 DDR5 Motherboard Power & Cooling Build](https://circuitcraft-self.vercel.app/projects/mission-gaming-am5-pc-build): Wire a modern AM5 DDR5 Gaming Motherboard: F_PANEL Power Switch, Power LED, 12V CPU Cooling Fan, and BIOS POST Beeper.

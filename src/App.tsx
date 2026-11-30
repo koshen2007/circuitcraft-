@@ -52,6 +52,7 @@ import { Hero3DBoardShowcase, type HeroStageMode } from './components/Hero3DBoar
 import { LiveLabBar } from './components/LiveLabBar';
 import { PartsPanel } from './components/PartsPanel';
 import { QuizAssemblySection } from './components/QuizAssemblySection';
+import { SeoKnowledgeHubSection } from './components/SeoKnowledgeHubSection';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { SimulationConsole } from './components/SimulationConsole';
 
@@ -123,6 +124,13 @@ import {
   createTimelineClock,
   haveElectricalComponentPropsChanged,
 } from './engine/workbenchScheduler';
+import {
+  buildSeoDocumentMeta,
+  getBoardPath,
+  getProjectPath,
+  parseRoutePath,
+  type CircuitCraftRoute,
+} from './engine/seoRoutes';
 import type {
   AssemblyStep,
   BoardSpec,
@@ -141,9 +149,148 @@ import type {
   WireStyle,
 } from './types/hardware';
 
-type SectionId = 'boards' | 'workbench' | 'lesson' | 'quiz' | 'compare';
+type SectionId = 'boards' | 'workbench' | 'lesson' | 'quiz' | 'compare' | 'faq';
 type DeckTab = 'steps' | 'code' | 'pins' | 'ai';
 type StageViewMode = '2d' | '3d';
+
+interface StarterBoardState {
+  boardId: string;
+  mission: CircuitMission | null;
+  components: PlacedComponent[];
+  wires: Wire[];
+  steps: AssemblyStep[];
+  activeGpioPins: string[];
+  codeLanguage: string;
+  codeSnippet: string;
+  isRunning: boolean;
+}
+
+function buildStarterCircuitForBoard(board: BoardSpec): StarterBoardState {
+  const firstGpio = board.pins.find((p) => p.role === 'gpio' || p.role === 'pwm') ?? board.pins[0];
+  const firstGnd = board.pins.find((p) => p.role === 'gnd') ?? board.pins[board.pins.length - 1];
+  return {
+    boardId: board.id,
+    mission: null,
+    components: [
+      { instanceId: 'r_start', typeId: 'resistor-220', label: 'R1 (220Ω)', x: 390, y: 145, controlValue: 0 },
+      { instanceId: 'led_start', typeId: 'led-green', label: 'Status LED', x: 600, y: 130, controlValue: 0 },
+    ],
+    wires: [
+      { id: 'sw1', from: { nodeId: 'board', pinId: firstGpio.id }, to: { nodeId: 'r_start', pinId: 'T1' }, color: '#1E56C5' },
+      { id: 'sw2', from: { nodeId: 'r_start', pinId: 'T2' }, to: { nodeId: 'led_start', pinId: 'A' }, color: '#0E7D56' },
+      { id: 'sw3', from: { nodeId: 'led_start', pinId: 'K' }, to: { nodeId: 'board', pinId: firstGnd.id }, color: '#475569' },
+    ],
+    steps: [
+      {
+        id: 'custom-s1',
+        title: {
+          hinglish: `${board.shortName} ${firstGpio.label} ko 220Ω Resistor se jodo`,
+          en: `Connect ${board.shortName} ${firstGpio.label} to 220Ω Resistor`,
+        },
+        instruction: {
+          hinglish: `${board.shortName} ke ${firstGpio.label} pin ko R1 Terminal 1 se connect karo.`,
+          en: `Connect pin ${firstGpio.label} to Terminal 1 of the 220Ω current-limiting resistor.`,
+        },
+        whyItMatters: {
+          hinglish: 'Har microcontroller ke GPIO par 220Ω resistor LED ko burnout se bachata hai.',
+          en: 'A 220Ω resistor protects both the LED and the microcontroller GPIO driver.',
+        },
+        from: { nodeId: 'board', pinId: firstGpio.id },
+        to: { nodeId: 'r_start', pinId: 'T1' },
+        wireColor: '#1E56C5',
+      },
+      {
+        id: 'custom-s2',
+        title: {
+          hinglish: 'LED ko GND se complete karo',
+          en: 'Complete LED Cathode (-) to GND',
+        },
+        instruction: {
+          hinglish: `Status LED ke - (Cathode) pin ko ${board.shortName} ke ${firstGnd.label} se jodo.`,
+          en: `Connect LED Cathode (-) to ${board.shortName} ${firstGnd.label}.`,
+        },
+        whyItMatters: {
+          hinglish: 'Ground return path complete hone par simulation me LED turant ON ho jayegi.',
+          en: 'Closing the return path to GND allows current to flow during simulation.',
+        },
+        from: { nodeId: 'led_start', pinId: 'K' },
+        to: { nodeId: 'board', pinId: firstGnd.id },
+        wireColor: '#475569',
+      },
+    ],
+    activeGpioPins: [firstGpio.id],
+    codeLanguage: 'Arduino C++',
+    codeSnippet: `// ${board.name} Starter Output\nvoid setup() {\n  // Configure ${firstGpio.label} as OUTPUT\n}\nvoid loop() {\n  // Toggle HIGH / LOW every 500ms\n}`,
+    isRunning: false,
+  };
+}
+
+function resolveInitialWorkbenchFromPath(pathname: string): {
+  route: CircuitCraftRoute;
+  state: StarterBoardState;
+} {
+  const route = parseRoutePath(pathname);
+  const defaultMission = BUILTIN_MISSIONS.find((m) => m.boardId === 'arduino-uno') ?? BUILTIN_MISSIONS[0];
+
+  if (route.kind === 'project') {
+    const matchedMission = BUILTIN_MISSIONS.find((m) => m.id === route.missionId);
+    if (matchedMission) {
+      return {
+        route,
+        state: {
+          boardId: matchedMission.boardId,
+          mission: matchedMission,
+          components: matchedMission.components.map((c) => ({ ...c })),
+          wires: matchedMission.targetWires.map((w) => ({ ...w })),
+          steps: matchedMission.steps,
+          activeGpioPins: [...matchedMission.activeGpioPins],
+          codeLanguage: matchedMission.codeLanguage,
+          codeSnippet: matchedMission.codeSnippet,
+          isRunning: true,
+        },
+      };
+    }
+  }
+
+  if (route.kind === 'board') {
+    const matchedBoard = BUILTIN_BOARDS.find((b) => b.id === route.boardId);
+    if (matchedBoard) {
+      const boardMission = BUILTIN_MISSIONS.find((m) => m.boardId === matchedBoard.id);
+      if (boardMission) {
+        return {
+          route,
+          state: {
+            boardId: boardMission.boardId,
+            mission: boardMission,
+            components: boardMission.components.map((c) => ({ ...c })),
+            wires: boardMission.targetWires.map((w) => ({ ...w })),
+            steps: boardMission.steps,
+            activeGpioPins: [...boardMission.activeGpioPins],
+            codeLanguage: boardMission.codeLanguage,
+            codeSnippet: boardMission.codeSnippet,
+            isRunning: false,
+          },
+        };
+      }
+      return { route, state: buildStarterCircuitForBoard(matchedBoard) };
+    }
+  }
+
+  return {
+    route,
+    state: {
+      boardId: defaultMission.boardId,
+      mission: defaultMission,
+      components: defaultMission.components,
+      wires: defaultMission.targetWires,
+      steps: defaultMission.steps,
+      activeGpioPins: defaultMission.activeGpioPins,
+      codeLanguage: defaultMission.codeLanguage,
+      codeSnippet: defaultMission.codeSnippet,
+      isRunning: false,
+    },
+  };
+}
 
 const STORAGE_XP_KEY = 'circuitcraft_completed_missions_v1';
 const STORAGE_CODE_XP_KEY = 'circuitcraft_completed_code_v1';
@@ -264,23 +411,33 @@ export default function App() {
   const [projectsModalOpen, setProjectsModalOpen] = useState<boolean>(false);
   const [codeStudioModalOpen, setCodeStudioModalOpen] = useState<boolean>(false);
 
-  // Default to Arduino Uno R4 WiFi so the iconic teal Arduino PCB greets the user (ESP32 & all 12 boards sit right in the carousel!)
-  const initialMission = useMemo(
-    () => BUILTIN_MISSIONS.find((m) => m.boardId === 'arduino-uno') ?? BUILTIN_MISSIONS[0],
+  // Resolve initial route (/boards/<id>, /projects/<id>, /compare, etc.) so Google deep-links open ready
+  const initialResolved = useMemo(
+    () =>
+      resolveInitialWorkbenchFromPath(
+        typeof window !== 'undefined' ? window.location.pathname : '/',
+      ),
     [],
   );
+  const [activeRoute, setActiveRoute] = useState<CircuitCraftRoute>(initialResolved.route);
 
-  const [activeMission, setActiveMission] = useState<CircuitMission | null>(initialMission);
-  const [activeBoardId, setActiveBoardId] = useState<string>(initialMission.boardId);
-  const [components, setComponents] = useState<PlacedComponent[]>(initialMission.components);
-  const [wires, setWires] = useState<Wire[]>(initialMission.targetWires);
-  const [steps, setSteps] = useState<AssemblyStep[]>(initialMission.steps);
+  const [activeMission, setActiveMission] = useState<CircuitMission | null>(
+    initialResolved.state.mission,
+  );
+  const [activeBoardId, setActiveBoardId] = useState<string>(initialResolved.state.boardId);
+  const [components, setComponents] = useState<PlacedComponent[]>(
+    initialResolved.state.components,
+  );
+  const [wires, setWires] = useState<Wire[]>(initialResolved.state.wires);
+  const [steps, setSteps] = useState<AssemblyStep[]>(initialResolved.state.steps);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(0);
-  const [activeGpioPins, setActiveGpioPins] = useState<string[]>(initialMission.activeGpioPins);
-  const [codeLanguage, setCodeLanguage] = useState<string>(initialMission.codeLanguage);
-  const [codeSnippet, setCodeSnippet] = useState<string>(initialMission.codeSnippet);
+  const [activeGpioPins, setActiveGpioPins] = useState<string[]>(
+    initialResolved.state.activeGpioPins,
+  );
+  const [codeLanguage, setCodeLanguage] = useState<string>(initialResolved.state.codeLanguage);
+  const [codeSnippet, setCodeSnippet] = useState<string>(initialResolved.state.codeSnippet);
 
-  const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [isRunning, setIsRunning] = useState<boolean>(initialResolved.state.isRunning);
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
   const [savedModalOpen, setSavedModalOpen] = useState<boolean>(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState<boolean>(false);
@@ -559,9 +716,30 @@ export default function App() {
     return () => window.removeEventListener('mousedown', onPointerDown);
   }, [langMenuOpen, accountMenuOpen, authError]);
 
+  // Keep document title, description, and canonical link synced for crawlers & deep-link sharing
+  useEffect(() => {
+    const meta = buildSeoDocumentMeta(activeRoute, allBoards, BUILTIN_MISSIONS);
+    document.title = meta.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', meta.description);
+    const canonEl = document.querySelector('link[rel="canonical"]');
+    if (canonEl) canonEl.setAttribute('href', meta.canonicalUrl);
+  }, [activeRoute, allBoards]);
+
+  const navigateRouteUrl = useCallback((path: string, nextRoute: CircuitCraftRoute) => {
+    setActiveRoute(nextRoute);
+    try {
+      if (window.location.pathname !== path) {
+        window.history.pushState(null, '', path);
+      }
+    } catch {
+      // ignore history errors in sandboxed frames
+    }
+  }, []);
+
   // Track active editorial section for top nav underline
   useEffect(() => {
-    const sectionIds: SectionId[] = ['boards', 'workbench', 'lesson', 'quiz', 'compare'];
+    const sectionIds: SectionId[] = ['boards', 'workbench', 'lesson', 'quiz', 'compare', 'faq'];
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries
@@ -593,6 +771,46 @@ export default function App() {
       window.scrollTo({ top, behavior: 'smooth' });
     }
   }, []);
+
+  // Auto-scroll when arriving on a deep-link route (/projects/<id>, /compare, /quiz, /workbench, /faq)
+  useEffect(() => {
+    if (initialResolved.route.kind === 'project') {
+      const id = window.setTimeout(() => scrollToSection('workbench'), 120);
+      return () => window.clearTimeout(id);
+    }
+    if (initialResolved.route.kind === 'section') {
+      const targetSection = initialResolved.route.section;
+      const id = window.setTimeout(() => scrollToSection(targetSection), 120);
+      return () => window.clearTimeout(id);
+    }
+  }, [initialResolved.route, scrollToSection]);
+
+  // Support browser back/forward navigation across board & project URLs
+  useEffect(() => {
+    const onPopState = () => {
+      const resolved = resolveInitialWorkbenchFromPath(window.location.pathname);
+      setActiveRoute(resolved.route);
+      setActiveMission(resolved.state.mission);
+      setActiveBoardId(resolved.state.boardId);
+      setComponents(resolved.state.components);
+      setWires(resolved.state.wires);
+      setSteps(resolved.state.steps);
+      setActiveStepIndex(0);
+      setActiveGpioPins(resolved.state.activeGpioPins);
+      setCodeLanguage(resolved.state.codeLanguage);
+      setCodeSnippet(resolved.state.codeSnippet);
+      setIsRunning(resolved.state.isRunning);
+      if (resolved.route.kind === 'project') {
+        scrollToSection('workbench');
+      } else if (resolved.route.kind === 'section') {
+        scrollToSection(resolved.route.section);
+      } else {
+        scrollToSection('boards');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [scrollToSection]);
 
   // Decouple electrical component topology from layout coordinates (x, y, rotation)
   // so dragging or rotating parts on the canvas triggers ZERO circuit simulation recalculations.
@@ -1018,61 +1236,16 @@ export default function App() {
     if (matchingMission) {
       handleLaunchMission(matchingMission, true);
     } else {
+      const starter = buildStarterCircuitForBoard(board);
       setActiveMission(null);
-      setActiveBoardId(board.id);
-      setComponents([
-        { instanceId: 'r_start', typeId: 'resistor-220', label: 'R1 (220Ω)', x: 390, y: 145, controlValue: 0 },
-        { instanceId: 'led_start', typeId: 'led-green', label: 'Status LED', x: 600, y: 130, controlValue: 0 },
-      ]);
-      const firstGpio = board.pins.find((p) => p.role === 'gpio' || p.role === 'pwm') ?? board.pins[0];
-      const firstGnd = board.pins.find((p) => p.role === 'gnd') ?? board.pins[board.pins.length - 1];
-      setWires([
-        { id: 'sw1', from: { nodeId: 'board', pinId: firstGpio.id }, to: { nodeId: 'r_start', pinId: 'T1' }, color: '#1E56C5' },
-        { id: 'sw2', from: { nodeId: 'r_start', pinId: 'T2' }, to: { nodeId: 'led_start', pinId: 'A' }, color: '#0E7D56' },
-        { id: 'sw3', from: { nodeId: 'led_start', pinId: 'K' }, to: { nodeId: 'board', pinId: firstGnd.id }, color: '#475569' },
-      ]);
-      setSteps([
-        {
-          id: 'custom-s1',
-          title: {
-            hinglish: `${board.shortName} ${firstGpio.label} ko 220Ω Resistor se jodo`,
-            en: `Connect ${board.shortName} ${firstGpio.label} to 220Ω Resistor`,
-          },
-          instruction: {
-            hinglish: `${board.shortName} ke ${firstGpio.label} pin ko R1 Terminal 1 se connect karo.`,
-            en: `Connect pin ${firstGpio.label} to Terminal 1 of the 220Ω current-limiting resistor.`,
-          },
-          whyItMatters: {
-            hinglish: 'Har microcontroller ke GPIO par 220Ω resistor LED ko burnout se bachata hai.',
-            en: 'A 220Ω resistor protects both the LED and the microcontroller GPIO driver.',
-          },
-          from: { nodeId: 'board', pinId: firstGpio.id },
-          to: { nodeId: 'r_start', pinId: 'T1' },
-          wireColor: '#1E56C5',
-        },
-        {
-          id: 'custom-s2',
-          title: {
-            hinglish: 'LED ko GND se complete karo',
-            en: 'Complete LED Cathode (-) to GND',
-          },
-          instruction: {
-            hinglish: `Status LED ke - (Cathode) pin ko ${board.shortName} ke ${firstGnd.label} se jodo.`,
-            en: `Connect LED Cathode (-) to ${board.shortName} ${firstGnd.label}.`,
-          },
-          whyItMatters: {
-            hinglish: 'Ground return path complete hone par simulation me LED turant ON ho jayegi.',
-            en: 'Closing the return path to GND allows current to flow during simulation.',
-          },
-          from: { nodeId: 'led_start', pinId: 'K' },
-          to: { nodeId: 'board', pinId: firstGnd.id },
-          wireColor: '#475569',
-        },
-      ]);
+      setActiveBoardId(starter.boardId);
+      setComponents(starter.components);
+      setWires(starter.wires);
+      setSteps(starter.steps);
       setActiveStepIndex(0);
-      setActiveGpioPins([firstGpio.id]);
-      setCodeLanguage('Arduino C++');
-      setCodeSnippet(`// ${board.name} Starter Output\nvoid setup() {\n  // Configure ${firstGpio.label} as OUTPUT\n}\nvoid loop() {\n  // Toggle HIGH / LOW every 500ms\n}`);
+      setActiveGpioPins(starter.activeGpioPins);
+      setCodeLanguage(starter.codeLanguage);
+      setCodeSnippet(starter.codeSnippet);
       setIsRunning(false);
       setPendingPin(null);
       setSelectedComponentId(null);
@@ -1083,8 +1256,28 @@ export default function App() {
     }
   };
 
+  const handleLaunchMissionRef = useRef(handleLaunchMission);
+  handleLaunchMissionRef.current = handleLaunchMission;
+
   const handleSelectBoardRef = useRef(handleSelectBoard);
   handleSelectBoardRef.current = handleSelectBoard;
+
+  const handleOpenSeoBoard = useCallback(
+    (board: BoardSpec) => {
+      navigateRouteUrl(getBoardPath(board.id), { kind: 'board', boardId: board.id });
+      handleSelectBoardRef.current(board, 'boards');
+    },
+    [navigateRouteUrl],
+  );
+
+  const handleOpenSeoMission = useCallback(
+    (mission: CircuitMission) => {
+      navigateRouteUrl(getProjectPath(mission.id), { kind: 'project', missionId: mission.id });
+      handleLaunchMissionRef.current(mission, true);
+      scrollToSection('workbench');
+    },
+    [navigateRouteUrl, scrollToSection],
+  );
 
   const handleHeroSelectBoard = useCallback((b: BoardSpec) => {
     handleSelectBoardRef.current(b);
@@ -2213,21 +2406,75 @@ export default function App() {
             onSelectBoard={(b) => handleSelectBoard(b, 'boards')}
           />
         </div>
+
+        {/* SECTION 05 — HARDWARE DIRECTORY & FAQ KNOWLEDGE HUB */}
+        <div className="cc-section-lazy">
+          <SeoKnowledgeHubSection
+            boards={allBoards}
+            missions={BUILTIN_MISSIONS}
+            activeBoardId={activeBoard.id}
+            activeMissionId={activeMission?.id ?? null}
+            lang={lang}
+            onOpenBoard={handleOpenSeoBoard}
+            onOpenMission={handleOpenSeoMission}
+          />
+        </div>
       </main>
 
       {/* CLEAN EDITORIAL FOOTER */}
       <footer className="pt-10 pb-24 md:pb-10 px-4 sm:px-6 border-t border-[#DDD4C4] dark:border-[#1E232E] bg-[#FAF7F1] dark:bg-[#07080A]">
         <div className="max-w-[1160px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#4D5E78] dark:text-[#8E98AA]">
           <div className="flex items-center gap-2.5">
-            <span className="font-serif text-base font-semibold text-[#0F2143] dark:text-[#F5F2EB]">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateRouteUrl('/', { kind: 'home' });
+                scrollToSection('boards');
+              }}
+              className="font-serif text-base font-semibold text-[#0F2143] dark:text-[#F5F2EB]"
+            >
               CircuitCraft
-            </span>
+            </a>
             <span>·</span>
             <span>
               {allBoards.length} boards · {BUILTIN_MISSIONS.length} guided missions · {totalXp} XP
             </span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4">
+            <a
+              href="/workbench"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateRouteUrl('/workbench', { kind: 'section', section: 'workbench' });
+                scrollToSection('workbench');
+              }}
+              className="hover:text-[#0F2143] dark:hover:text-[#F5F2EB] font-medium"
+            >
+              Workbench
+            </a>
+            <a
+              href="/compare"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateRouteUrl('/compare', { kind: 'section', section: 'compare' });
+                scrollToSection('compare');
+              }}
+              className="hover:text-[#0F2143] dark:hover:text-[#F5F2EB] font-medium"
+            >
+              Compare Boards
+            </a>
+            <a
+              href="/faq"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateRouteUrl('/faq', { kind: 'section', section: 'faq' });
+                scrollToSection('faq');
+              }}
+              className="hover:text-[#0F2143] dark:hover:text-[#F5F2EB] font-medium"
+            >
+              FAQ
+            </a>
             <button
               type="button"
               onClick={() => setProjectsModalOpen(true)}
@@ -2249,6 +2496,12 @@ export default function App() {
             >
               Shortcuts (?)
             </button>
+            <a
+              href="/sitemap.xml"
+              className="hover:text-[#0F2143] dark:hover:text-[#F5F2EB] font-medium"
+            >
+              Sitemap
+            </a>
             <button
               type="button"
               onClick={() => scrollToSection('boards')}

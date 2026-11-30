@@ -1,6 +1,5 @@
 User-agent: *
 Allow: /
 
-# Host & Sitemap
 Host: https://circuitcraft-self.vercel.app
 Sitemap: https://circuitcraft-self.vercel.app/sitemap.xml

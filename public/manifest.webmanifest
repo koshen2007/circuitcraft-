@@ -1,0 +1,17 @@
+{
+  "name": "CircuitCraft — Interactive Hardware & Circuit Simulator",
+  "short_name": "CircuitCraft",
+  "description": "Interactive microcontroller simulator, real-time 3D PCB visualizer, and multilingual electronics lab.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1528",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

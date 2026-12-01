@@ -7,6 +7,8 @@ import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Crosshair,
   FlaskConical,
   HelpCircle,
@@ -181,6 +183,23 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
     () => Math.max(0, boards.findIndex((b) => b.id === activeBoard.id)),
     [boards, activeBoard.id],
   );
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const [boardFilter, setBoardFilter] = useState<'all' | 'arduino' | 'esp' | 'pi-ai' | 'mobo'>('all');
+
+  const filteredBoards = useMemo(() => {
+    if (boardFilter === 'all') return boards;
+    return boards.filter((b) => {
+      if (boardFilter === 'arduino') return b.family === 'Arduino';
+      if (boardFilter === 'esp') return b.family.startsWith('Espressif');
+      if (boardFilter === 'pi-ai')
+        return b.family === 'Raspberry Pi' || b.family === 'STMicroelectronics' || b.family === 'NVIDIA AI';
+      return b.category === 'motherboard';
+    });
+  }, [boards, boardFilter]);
+
+  const scrollCarouselBy = useCallback((deltaPx: number) => {
+    carouselRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
+  }, []);
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset | null>('iso');
   const [autoRotate, setAutoRotate] = useState<boolean>(false);
@@ -1108,7 +1127,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
       className="scroll-mt-14 relative w-full overflow-hidden border-b border-[#DDD4C4] dark:border-[#1E232E]"
     >
       {/* Full-Bleed Interactive 3D Stage */}
-      <div className="relative w-full h-[66vh] min-h-[480px] sm:h-[76vh] sm:min-h-[540px] max-h-[760px] select-none bg-[#EAE3D5] dark:bg-[#07080A]">
+      <div className="relative w-full h-[60vh] min-h-[450px] sm:h-[72vh] sm:min-h-[530px] max-h-[740px] select-none bg-[#EAE3D5] dark:bg-[#07080A]">
         <div ref={mountRef} data-testid="hero-3d-canvas" className="absolute inset-0 w-full h-full" />
 
         {/* Projected 3D Labels Overlay */}
@@ -1157,10 +1176,10 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         )}
 
         {/* TOP-LEFT FLOATING EDITORIAL STACK */}
-        <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 flex flex-col gap-3 w-[min(340px,calc(100%-2rem))] pointer-events-none">
+        <div className="absolute top-3 left-3 sm:top-6 sm:left-6 z-20 flex flex-col gap-2.5 sm:gap-3 w-[min(340px,calc(100%-1.5rem))] pointer-events-none">
           {/* Card 1: Active Board Card */}
-          <div className="pointer-events-auto rounded-3xl bg-[#F7F3EA]/96 dark:bg-[#0E1015]/95 border border-[#DDD4C4] dark:border-[#252B37] px-5 py-4 shadow-[0_12px_32px_rgba(15,33,67,0.12)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.65)]">
-            <div className="flex items-center justify-between text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#4D5E78] dark:text-[#9BA4B5] mb-1.5">
+          <div className="pointer-events-auto rounded-2xl sm:rounded-3xl bg-[#F7F3EA]/96 dark:bg-[#0E1015]/95 border border-[#DDD4C4] dark:border-[#252B37] px-4 py-3 sm:px-5 sm:py-4 shadow-[0_12px_32px_rgba(15,33,67,0.12)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.65)]">
+            <div className="flex items-center justify-between text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#4D5E78] dark:text-[#9BA4B5] mb-1">
               <span>
                 {profile.maker} · {profile.year}
               </span>
@@ -1171,29 +1190,29 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
 
             <h1
               data-testid="hero-board-title"
-              className="font-serif text-[26px] sm:text-[30px] leading-[1.12] font-medium tracking-tight text-[#0F2143] dark:text-[#F5F2EB]"
+              className="font-serif text-[21px] sm:text-[30px] leading-[1.12] font-medium tracking-tight text-[#0F2143] dark:text-[#F5F2EB]"
             >
               {activeBoard.name.replace(/\s*\([^)]*\)/g, '')}
             </h1>
 
             {!selectedPart && mode === 'explore' && (
               <>
-                <p className="mt-2 text-[13px] leading-relaxed text-[#4D5E78] dark:text-[#A5AEBE]">
+                <p className="mt-1.5 sm:mt-2 text-[12px] sm:text-[13px] leading-relaxed text-[#4D5E78] dark:text-[#A5AEBE] line-clamp-2 sm:line-clamp-none">
                   {pickEditorialText(profile.tagline, lang)}
                 </p>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     data-testid="hero-open-workbench-btn"
                     onClick={onOpenWorkbench}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0F2143] hover:bg-[#17305F] dark:bg-[#F5F2EB] dark:hover:bg-white text-[#FAF7F1] dark:text-[#07080A] text-xs font-semibold shadow-xs"
+                    className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-[#0F2143] hover:bg-[#17305F] dark:bg-[#F5F2EB] dark:hover:bg-white text-[#FAF7F1] dark:text-[#07080A] text-xs font-semibold shadow-xs"
                   >
                     <FlaskConical className="w-3.5 h-3.5" />
                     <span>{ed.openWorkbench}</span>
                   </button>
 
-                  <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#EFE8DB] dark:bg-[#171B24] border border-[#DDD4C4] dark:border-[#282E3B] text-[11px] font-medium text-[#4D5E78] dark:text-[#B5BECD]">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full bg-[#EFE8DB] dark:bg-[#171B24] border border-[#DDD4C4] dark:border-[#282E3B] text-[11px] font-medium text-[#4D5E78] dark:text-[#B5BECD]">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#0E7D56] dark:bg-[#26C485]" />
                     {profile.difficulty}
                   </span>
@@ -1469,7 +1488,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         </div>
 
         {/* FLOATING BOTTOM-CENTER CAMERA & INTERACTION PILL DOCK */}
-        <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] sm:w-auto max-w-[calc(100%-1.5rem)]">
+        <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] sm:w-auto max-w-[calc(100%-1.25rem)]">
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-2xl sm:rounded-full bg-[#F7F3EA]/96 dark:bg-[#0E1015]/96 border border-[#DDD4C4] dark:border-[#2A303E] shadow-[0_10px_28px_rgba(15,33,67,0.16)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.7)]">
             {(
               [
@@ -1487,7 +1506,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
                   soundEngine.playUiClick();
                   applyCameraPreset(preset.id);
                 }}
-                className={`px-2.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap ${
+                className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-medium whitespace-nowrap ${
                   cameraPreset === preset.id
                     ? 'bg-[#E5EEF9] dark:bg-[#1B2A47] text-[#0F2143] dark:text-[#86B4FF] font-semibold'
                     : 'text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]'
@@ -1497,7 +1516,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
               </button>
             ))}
 
-            <div className="h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
+            <div className="hidden sm:block h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
 
             <button
               type="button"
@@ -1524,7 +1543,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
               <Plus className="w-3.5 h-3.5" />
             </button>
 
-            <div className="h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
+            <div className="hidden sm:block h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
 
             <button
               type="button"
@@ -1533,7 +1552,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
                 soundEngine.playUiClick();
                 setAutoRotate((v) => !v);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap ${
                 autoRotate
                   ? 'bg-[#DCE8F8] dark:bg-[#1A2D4F] text-[#0F2143] dark:text-[#7BB0FF] font-semibold'
                   : 'text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]'
@@ -1550,7 +1569,7 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
                 soundEngine.playUiClick();
                 setShowLabels((v) => !v);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap ${
                 showLabels
                   ? 'bg-[#DCE8F8] dark:bg-[#1A2D4F] text-[#0F2143] dark:text-[#7BB0FF] font-semibold'
                   : 'text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]'
@@ -1565,13 +1584,14 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
               data-testid="hero-render-png-btn"
               onClick={handleExport3DRender}
               title="Export 3D Studio Render (PNG)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]"
+              aria-label="Export 3D Studio Render PNG"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]"
             >
               <Camera className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Render PNG</span>
             </button>
 
-            <div className="h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
+            <div className="hidden sm:block h-4 w-px bg-[#D7CEBE] dark:bg-[#272D3B] mx-0.5 shrink-0" />
 
             <button
               type="button"
@@ -1604,14 +1624,68 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
         </div>
       </div>
 
-      {/* BELOW-HERO HORIZONTAL BOARD CAROUSEL DOCK WITH REAL 3D STUDIO BOARD SNAPSHOTS */}
-      <div className="bg-[#FAF7F1] dark:bg-[#07080A] py-5 px-4 sm:px-6 border-t border-[#E6DEC9] dark:border-[#1B202B]">
-        <div className="max-w-[1280px] mx-auto">
+      {/* BELOW-HERO HORIZONTAL BOARD CAROUSEL DOCK WITH FAMILY FILTERS + ARROWS */}
+      <div className="bg-[#FAF7F1] dark:bg-[#07080A] py-4 sm:py-5 px-4 sm:px-6 border-t border-[#E6DEC9] dark:border-[#1B202B]">
+        <div className="max-w-[1280px] mx-auto min-w-0 space-y-3">
+          {/* Compact Category Filter Strip + Quick Prev/Next Controls */}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5">
+              {(
+                [
+                  { id: 'all', label: `All (${boards.length})` },
+                  { id: 'arduino', label: 'Arduino' },
+                  { id: 'esp', label: 'ESP32 / Wi-Fi' },
+                  { id: 'pi-ai', label: 'Raspberry Pi · AI' },
+                  { id: 'mobo', label: 'PC ATX' },
+                ] as const
+              ).map((chip) => {
+                const active = boardFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setBoardFilter(chip.id);
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#0F2143] text-[#FAF7F1] border-[#0F2143] dark:bg-[#5294FF] dark:text-[#07080A] dark:border-[#5294FF]'
+                        : 'bg-white dark:bg-[#0E1015] text-[#4D5E78] dark:text-[#9BA4B5] border-[#DDD4C4] dark:border-[#232833] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="hidden sm:flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollCarouselBy(-320)}
+                aria-label="Scroll boards left"
+                className="w-7 h-7 rounded-full border border-[#DDD4C4] dark:border-[#282F3D] bg-white dark:bg-[#0E1015] hover:bg-[#EFE8DB] dark:hover:bg-[#171C27] flex items-center justify-center text-[#0F2143] dark:text-[#F5F2EB]"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollCarouselBy(320)}
+                aria-label="Scroll boards right"
+                className="w-7 h-7 rounded-full border border-[#DDD4C4] dark:border-[#282F3D] bg-white dark:bg-[#0E1015] hover:bg-[#EFE8DB] dark:hover:bg-[#171C27] flex items-center justify-center text-[#0F2143] dark:text-[#F5F2EB]"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
           <div
+            ref={carouselRef}
             data-testid="hero-board-carousel"
-            className="flex items-stretch gap-2 overflow-x-auto no-scrollbar p-2 rounded-3xl bg-[#F5F0E6] dark:bg-[#0E1015] border border-[#DDD4C4] dark:border-[#232833] shadow-[0_6px_22px_rgba(15,33,67,0.06)] dark:shadow-none"
+            className="flex items-stretch gap-2 overflow-x-auto no-scrollbar scroll-smooth p-2 pr-14 sm:pr-4 rounded-3xl bg-[#F5F0E6] dark:bg-[#0E1015] border border-[#DDD4C4] dark:border-[#232833] shadow-[0_6px_22px_rgba(15,33,67,0.06)] dark:shadow-none"
           >
-            {boards.map((board) => {
+            {filteredBoards.map((board) => {
               const isSelected = board.id === activeBoard.id;
               return (
                 <button
@@ -1622,14 +1696,14 @@ export const Hero3DBoardShowcase: React.FC<Hero3DBoardShowcaseProps> = React.mem
                     soundEngine.playUiClick();
                     onSelectBoard(board);
                   }}
-                  className={`group relative shrink-0 w-[138px] sm:w-[150px] flex flex-col items-center justify-between gap-1.5 px-3 pt-2.5 pb-3.5 rounded-2xl border text-center transition-all ${
+                  className={`group relative shrink-0 w-[134px] sm:w-[148px] flex flex-col items-center justify-between gap-1.5 px-3 pt-2.5 pb-3.5 rounded-2xl border text-center transition-all ${
                     isSelected
                       ? 'bg-white dark:bg-[#151923] border-[#C6BAA6] dark:border-[#3A4356] shadow-sm text-[#0F2143] dark:text-[#F5F2EB]'
                       : 'bg-transparent border-transparent hover:bg-white/60 dark:hover:bg-[#131720] text-[#4D5E78] dark:text-[#9BA4B5] hover:text-[#0F2143] dark:hover:text-[#F5F2EB]'
                   }`}
                 >
-                  <div className="h-[64px] flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
-                    <BoardThumbnail board={board} size={60} frameless />
+                  <div className="h-[62px] flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+                    <BoardThumbnail board={board} size={58} frameless />
                   </div>
                   <span className="text-[12px] font-semibold leading-tight line-clamp-2">
                     {board.shortName}

@@ -9,6 +9,88 @@ import type {
 } from '../types/hardware';
 
 export const STORAGE_PROJECTS_KEY = 'circuitcraft_saved_projects_v1';
+export const STORAGE_WORKBENCH_DRAFT_KEY = 'circuitcraft_workbench_draft_v1';
+
+export interface WorkbenchDraftSnapshot {
+  boardId: string;
+  missionId: string | null;
+  components: PlacedComponent[];
+  wires: Wire[];
+  activeGpioPins: string[];
+  codeLanguage: string;
+  codeSnippet: string;
+  updatedAt: number;
+}
+
+export function loadWorkbenchDraft(
+  storage?: Pick<Storage, 'getItem'>,
+): WorkbenchDraftSnapshot | null {
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) return null;
+    const raw = store.getItem(STORAGE_WORKBENCH_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<WorkbenchDraftSnapshot>;
+    if (!parsed || typeof parsed.boardId !== 'string' || !Array.isArray(parsed.components) || !Array.isArray(parsed.wires)) {
+      return null;
+    }
+    return {
+      boardId: parsed.boardId,
+      missionId: typeof parsed.missionId === 'string' ? parsed.missionId : null,
+      components: parsed.components,
+      wires: parsed.wires,
+      activeGpioPins: Array.isArray(parsed.activeGpioPins) ? parsed.activeGpioPins : [],
+      codeLanguage: typeof parsed.codeLanguage === 'string' ? parsed.codeLanguage : 'Arduino C++',
+      codeSnippet: typeof parsed.codeSnippet === 'string' ? parsed.codeSnippet : '',
+      updatedAt: Number(parsed.updatedAt) || Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function persistWorkbenchDraft(
+  draft: WorkbenchDraftSnapshot,
+  storage?: Pick<Storage, 'setItem'>,
+): void {
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) return;
+    store.setItem(STORAGE_WORKBENCH_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function parseImportedProjectJson(rawJson: string): SavedCircuitProject | null {
+  try {
+    const data = JSON.parse(rawJson) as Record<string, unknown>;
+    if (!data || typeof data.boardId !== 'string' || !Array.isArray(data.components) || !Array.isArray(data.wires)) {
+      return null;
+    }
+    return {
+      id: `proj_imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name:
+        typeof data.missionTitle === 'string' && data.missionTitle.trim()
+          ? data.missionTitle.trim().slice(0, 80)
+          : typeof data.name === 'string' && data.name.trim()
+            ? data.name.trim().slice(0, 80)
+            : `${typeof data.boardName === 'string' ? data.boardName : data.boardId} Backup`,
+      boardId: data.boardId,
+      boardName: typeof data.boardName === 'string' ? data.boardName : data.boardId,
+      components: data.components as PlacedComponent[],
+      wires: data.wires as Wire[],
+      activeGpioPins: Array.isArray(data.activeGpioPins)
+        ? data.activeGpioPins.filter((p): p is string => typeof p === 'string')
+        : [],
+      codeLanguage: typeof data.codeLanguage === 'string' ? data.codeLanguage : 'Arduino C++',
+      codeSnippet: typeof data.codeSnippet === 'string' ? data.codeSnippet : '',
+      savedAt: Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
 
 const BOARD_PRICE_INR: Record<string, number> = {
   'esp32-devkit': 480,

@@ -72,6 +72,13 @@
   html {
     color-scheme: light;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   html.dark {
@@ -82,7 +89,7 @@
     font-family: var(--font-sans);
     background-color: var(--cc-canvas);
     color: var(--cc-ink);
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-overflow-scrolling: touch;
     letter-spacing: 0.004em;
   }
@@ -214,6 +221,15 @@
   background-color: #40485C;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Wire current pulse animation */
 @keyframes wire-flow {
   from {
@@ -226,6 +242,7 @@
 
 .wire-flow-active {
   stroke-dasharray: 6 6;
+  will-change: stroke-dashoffset;
   animation: wire-flow 0.65s linear infinite;
 }
 
@@ -261,12 +278,14 @@
 .motor-spinning {
   transform-box: fill-box;
   transform-origin: center;
+  will-change: transform;
   animation: motor-spin 0.45s linear infinite;
 }
 
-/* Editorial sections keep natural flow height so anchor & Quiz/Compare navigation always lands accurately */
+/* Isolate layout & style recalc across editorial sections without distorting anchor scroll offsets */
 .cc-section-lazy {
   position: relative;
+  contain: layout style;
 }
 
 @media (prefers-reduced-motion: reduce) {

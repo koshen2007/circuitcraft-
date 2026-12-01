@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, FolderOpen, Save, ShoppingBag, Trash2, X } from 'lucide-react';
-import { buildBillOfMaterials, formatBomText } from '../engine/projectStorage';
+import React, { useMemo, useRef, useState } from 'react';
+import { Check, Copy, Download, FolderOpen, Save, ShoppingBag, Trash2, Upload, X } from 'lucide-react';
+import { buildBillOfMaterials, formatBomText, parseImportedProjectJson } from '../engine/projectStorage';
 import type { BoardSpec, LanguageCode, PlacedComponent, SavedCircuitProject, Wire } from '../types/hardware';
 
 interface SavedProjectsModalProps {
@@ -31,7 +31,9 @@ export const SavedProjectsModal: React.FC<SavedProjectsModalProps> = ({
   const [tab, setTab] = useState<'projects' | 'bom'>('projects');
   const [projectName, setProjectName] = useState('');
   const [savedToast, setSavedToast] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [copiedBom, setCopiedBom] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const bom = useMemo(() => buildBillOfMaterials(board, components, wires), [board, components, wires]);
 
@@ -73,6 +75,25 @@ export const SavedProjectsModal: React.FC<SavedProjectsModalProps> = ({
     a.download = `${board.id}-circuit.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setImportError(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = parseImportedProjectJson(text);
+      if (!imported) {
+        setImportError(isHinglish ? 'Valid CircuitCraft JSON file chuno.' : 'Invalid CircuitCraft JSON file.');
+        return;
+      }
+      onLoadProject(imported);
+      onClose();
+    } catch {
+      setImportError(isHinglish ? 'File padhne me error aaya.' : 'Failed to read circuit file.');
+    }
   };
 
   return (
@@ -154,15 +175,37 @@ export const SavedProjectsModal: React.FC<SavedProjectsModalProps> = ({
                 <span>
                   {board.shortName} · {components.length} Parts · {wires.length} Wires
                 </span>
-                <button
-                  type="button"
-                  onClick={handleExportJson}
-                  className="inline-flex items-center gap-1 text-[#1E56C5] dark:text-[#7EB0FF] hover:underline font-semibold"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export JSON
-                </button>
+                <div className="flex items-center gap-3">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(e) => void handleImportFile(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 text-[#0E7D56] dark:text-[#26C485] hover:underline font-semibold"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Import JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportJson}
+                    className="inline-flex items-center gap-1 text-[#1E56C5] dark:text-[#7EB0FF] hover:underline font-semibold"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export JSON
+                  </button>
+                </div>
               </div>
+              {importError && (
+                <p className="text-[11px] font-medium text-[#C53045] dark:text-[#F25769]">
+                  {importError}
+                </p>
+              )}
 
               {savedProjects.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[#4D5E78] dark:text-[#9BA4B5] border border-dashed border-[#D6CBB8] dark:border-[#262C38] rounded-xl">

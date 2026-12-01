@@ -11,7 +11,7 @@ interface QuizAssemblySectionProps {
   onStartAssemble: () => void;
 }
 
-export const QuizAssemblySection: React.FC<QuizAssemblySectionProps> = ({
+export const QuizAssemblySection: React.FC<QuizAssemblySectionProps> = React.memo(({
   board,
   lang,
   onStartQuiz,
@@ -24,7 +24,7 @@ export const QuizAssemblySection: React.FC<QuizAssemblySectionProps> = ({
     <section
       id="quiz"
       data-testid="quiz-assembly-section"
-      className="scroll-mt-16 py-20 sm:py-24 px-4 sm:px-6 border-t border-[#DDD4C4] dark:border-[#1E232E] bg-[#EFE8DB]/45 dark:bg-[#0A0C10]"
+      className="scroll-mt-16 py-14 sm:py-16 px-4 sm:px-6 border-t border-[#DDD4C4] dark:border-[#1E232E] bg-[#EFE8DB]/45 dark:bg-[#0A0C10]"
     >
       <div className="max-w-[1160px] mx-auto">
         <div className="max-w-2xl">
@@ -143,4 +143,5 @@ export const QuizAssemblySection: React.FC<QuizAssemblySectionProps> = ({
       </div>
     </section>
   );
-};
+});
+QuizAssemblySection.displayName = 'QuizAssemblySection';

@@ -22,7 +22,7 @@ interface GuidePanelProps {
   onWireStep: (step: AssemblyStep) => void;
 }
 
-export const GuidePanel: React.FC<GuidePanelProps> = ({
+export const GuidePanel: React.FC<GuidePanelProps> = React.memo(({
   lang,
   board,
   mission,
@@ -206,7 +206,8 @@ export const GuidePanel: React.FC<GuidePanelProps> = ({
       )}
     </div>
   );
-};
+});
+GuidePanel.displayName = 'GuidePanel';
 
 interface PinoutPanelProps {
   board: BoardSpec;
@@ -227,7 +228,7 @@ const PIN_ROLE_TEXT: Record<string, string> = {
 /**
  * Dedicated top-level Pinout & Board Specs inspector (replaces redundant nested subtabs).
  */
-export const PinoutPanel: React.FC<PinoutPanelProps> = ({ board, activeGpioPins, onToggleGpio }) => {
+export const PinoutPanel: React.FC<PinoutPanelProps> = React.memo(({ board, activeGpioPins, onToggleGpio }) => {
   return (
     <div
       data-testid="pinout-inspector"
@@ -277,4 +278,5 @@ export const PinoutPanel: React.FC<PinoutPanelProps> = ({ board, activeGpioPins,
       </div>
     </div>
   );
-};
+});
+PinoutPanel.displayName = 'PinoutPanel';

@@ -14,7 +14,7 @@ interface SeoKnowledgeHubSectionProps {
   onOpenMission: (mission: CircuitMission) => void;
 }
 
-export const SeoKnowledgeHubSection: React.FC<SeoKnowledgeHubSectionProps> = ({
+export const SeoKnowledgeHubSection: React.FC<SeoKnowledgeHubSectionProps> = React.memo(({
   boards,
   missions,
   activeBoardId,
@@ -30,15 +30,15 @@ export const SeoKnowledgeHubSection: React.FC<SeoKnowledgeHubSectionProps> = ({
     <section
       id="faq"
       data-testid="seo-hub-section"
-      className="scroll-mt-16 py-20 sm:py-24 px-4 sm:px-6 border-t border-[#DDD4C4] dark:border-[#1E232E] bg-[#F7F3EA]/55 dark:bg-[#090B10]"
+      className="scroll-mt-16 py-14 sm:py-16 px-4 sm:px-6 border-t border-[#DDD4C4] dark:border-[#1E232E] bg-[#F7F3EA]/55 dark:bg-[#090B10]"
     >
-      <div className="max-w-[1160px] mx-auto space-y-16">
+      <div className="max-w-[1160px] mx-auto min-w-0 space-y-12">
         {/* Editorial Platform Authority Block */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5 min-w-0">
             <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em] text-[#4D5E78] dark:text-[#9BA4B5] inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#1E56C5] dark:text-[#5294FF]" />
-              <span>CircuitCraft · Circuit Craft Lab</span>
+              <span>05 — DIRECTORY &amp; FAQ · CIRCUIT CRAFT</span>
             </p>
             <h2 className="mt-3 font-serif text-3xl sm:text-[40px] leading-[1.12] font-medium tracking-tight text-[#0F2143] dark:text-[#F5F2EB]">
               {isHi
@@ -79,7 +79,7 @@ export const SeoKnowledgeHubSection: React.FC<SeoKnowledgeHubSectionProps> = ({
           </div>
 
           {/* Crawl-Friendly Internal Directory Links */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 min-w-0 space-y-6">
             <div className="rounded-3xl bg-white dark:bg-[#0E1015] border border-[#DDD4C4] dark:border-[#232833] p-5 sm:p-6">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EFE8DB] dark:border-[#1E232E]">
                 <h3 className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-[0.14em] text-[#0F2143] dark:text-[#F5F2EB]">
@@ -138,7 +138,7 @@ export const SeoKnowledgeHubSection: React.FC<SeoKnowledgeHubSectionProps> = ({
                         e.preventDefault();
                         onOpenMission(mission);
                       }}
-                      className={`group flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-xs border transition-colors ${
+                      className={`group min-w-0 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-xs border transition-colors ${
                         isActive
                           ? 'bg-[#EEF4FC] dark:bg-[#16233B] text-[#0F2143] dark:text-[#86B4FF] border-[#93B4F5] dark:border-[#305496] font-semibold'
                           : 'bg-[#FAF7F1]/80 dark:bg-[#131722] text-[#2B3E5E] dark:text-[#CBD3E0] border-[#E6DEC9] dark:border-[#222836] hover:border-[#1E56C5] dark:hover:border-[#5294FF]'
@@ -204,4 +204,5 @@ export const SeoKnowledgeHubSection: React.FC<SeoKnowledgeHubSectionProps> = ({
       </div>
     </section>
   );
-};
+});
+SeoKnowledgeHubSection.displayName = 'SeoKnowledgeHubSection';

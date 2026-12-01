@@ -6,7 +6,10 @@ import {
   createSavedProject,
   formatBomText,
   loadSavedProjects,
+  loadWorkbenchDraft,
+  parseImportedProjectJson,
   persistSavedProjects,
+  persistWorkbenchDraft,
 } from './projectStorage';
 
 test('buildBillOfMaterials aggregates duplicate components, includes wires, and computes totals', () => {
@@ -65,4 +68,48 @@ test('createSavedProject, persistSavedProjects, and loadSavedProjects round-trip
   assert.equal(loaded.length, 1);
   assert.equal(loaded[0].name, 'Smart Lamp');
   assert.equal(loaded[0].components.length, 1);
+});
+
+test('persistWorkbenchDraft and loadWorkbenchDraft preserve live circuit state across reloads', () => {
+  const memory = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => memory.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      memory.set(k, v);
+    },
+  };
+
+  persistWorkbenchDraft(
+    {
+      boardId: 'esp32-devkit',
+      missionId: null,
+      components: [{ instanceId: 'led1', typeId: 'led-red', label: 'Alert', x: 400, y: 120, controlValue: 0 }],
+      wires: [{ id: 'w1', from: { nodeId: 'board', pinId: 'D13' }, to: { nodeId: 'led1', pinId: 'A' }, color: '#1E56C5' }],
+      activeGpioPins: ['D13'],
+      codeLanguage: 'Arduino C++',
+      codeSnippet: 'digitalWrite(13, HIGH);',
+      updatedAt: 1700000000000,
+    },
+    mockStorage,
+  );
+
+  const restored = loadWorkbenchDraft(mockStorage);
+  assert.ok(restored);
+  assert.equal(restored.boardId, 'esp32-devkit');
+  assert.equal(restored.wires.length, 1);
+  assert.equal(restored.components[0].label, 'Alert');
+
+  const parsedBackup = parseImportedProjectJson(
+    JSON.stringify({
+      boardId: 'arduino-uno',
+      boardName: 'Arduino Uno R4 WiFi',
+      missionTitle: 'Restored Blink',
+      components: [],
+      wires: [],
+      activeGpioPins: ['D13'],
+    }),
+  );
+  assert.ok(parsedBackup);
+  assert.equal(parsedBackup.name, 'Restored Blink');
+  assert.equal(parseImportedProjectJson('not-json'), null);
 });

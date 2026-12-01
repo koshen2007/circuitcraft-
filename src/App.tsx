@@ -94,7 +94,9 @@ import { CODE_CHALLENGES } from './engine/codeRunner';
 import {
   createSavedProject,
   loadSavedProjects,
+  loadWorkbenchDraft,
   persistSavedProjects,
+  persistWorkbenchDraft,
 } from './engine/projectStorage';
 import { soundEngine } from './engine/soundEngine';
 import {
@@ -225,11 +227,15 @@ function buildStarterCircuitForBoard(board: BoardSpec): StarterBoardState {
   };
 }
 
-function resolveInitialWorkbenchFromPath(pathname: string): {
+function resolveInitialWorkbenchFromPath(
+  pathname: string,
+  extraBoards: BoardSpec[] = [],
+): {
   route: CircuitCraftRoute;
   state: StarterBoardState;
 } {
   const route = parseRoutePath(pathname);
+  const allCandidateBoards = [...BUILTIN_BOARDS, ...extraBoards];
   const defaultMission = BUILTIN_MISSIONS.find((m) => m.boardId === 'arduino-uno') ?? BUILTIN_MISSIONS[0];
 
   if (route.kind === 'project') {
@@ -253,7 +259,7 @@ function resolveInitialWorkbenchFromPath(pathname: string): {
   }
 
   if (route.kind === 'board') {
-    const matchedBoard = BUILTIN_BOARDS.find((b) => b.id === route.boardId);
+    const matchedBoard = allCandidateBoards.find((b) => b.id === route.boardId);
     if (matchedBoard) {
       const boardMission = BUILTIN_MISSIONS.find((m) => m.boardId === matchedBoard.id);
       if (boardMission) {
@@ -273,6 +279,32 @@ function resolveInitialWorkbenchFromPath(pathname: string): {
         };
       }
       return { route, state: buildStarterCircuitForBoard(matchedBoard) };
+    }
+  }
+
+  if (route.kind === 'home') {
+    const draft = loadWorkbenchDraft();
+    if (draft) {
+      const draftMission = draft.missionId
+        ? BUILTIN_MISSIONS.find((m) => m.id === draft.missionId) ?? null
+        : null;
+      const draftBoard = allCandidateBoards.find((b) => b.id === draft.boardId);
+      if (draftBoard) {
+        return {
+          route,
+          state: {
+            boardId: draftBoard.id,
+            mission: draftMission,
+            components: draft.components,
+            wires: draft.wires,
+            steps: draftMission?.steps ?? [],
+            activeGpioPins: draft.activeGpioPins,
+            codeLanguage: draft.codeLanguage,
+            codeSnippet: draft.codeSnippet,
+            isRunning: false,
+          },
+        };
+      }
     }
   }
 
@@ -416,7 +448,9 @@ export default function App() {
     () =>
       resolveInitialWorkbenchFromPath(
         typeof window !== 'undefined' ? window.location.pathname : '/',
+        customBoards,
       ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
   const [activeRoute, setActiveRoute] = useState<CircuitCraftRoute>(initialResolved.route);
@@ -514,6 +548,27 @@ export default function App() {
   useEffect(() => {
     persistSavedProjects(savedProjects);
   }, [savedProjects]);
+
+  const draftMountedRef = useRef(false);
+  useEffect(() => {
+    if (!draftMountedRef.current) {
+      draftMountedRef.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      persistWorkbenchDraft({
+        boardId: activeBoardId,
+        missionId: activeMission?.id ?? null,
+        components,
+        wires,
+        activeGpioPins,
+        codeLanguage,
+        codeSnippet,
+        updatedAt: Date.now(),
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [activeBoardId, activeMission?.id, components, wires, activeGpioPins, codeLanguage, codeSnippet]);
 
   useEffect(() => {
     soundEngine.setMuted(isSoundMuted);
@@ -1553,6 +1608,63 @@ export default function App() {
     setTheme((prev) => toggleAppTheme(prev));
   };
 
+  const handleInspectPartIn3D = useCallback(
+    (partId: string) => {
+      setHeroMode('explore');
+      setSelectedHeroPartId(partId);
+      scrollToSection('boards');
+    },
+    [scrollToSection],
+  );
+
+  const handleLoadCodeToWorkbench = useCallback(
+    (code: string, language: string) => {
+      setCodeSnippet(code);
+      setCodeLanguage(language);
+      setDeckTab('code');
+      scrollToSection('workbench');
+    },
+    [scrollToSection],
+  );
+
+  const handleLaunchMissionId = useCallback(
+    (missionId?: string) => {
+      const found = BUILTIN_MISSIONS.find((m) => m.id === missionId);
+      if (found) {
+        handleLaunchMissionRef.current(found, false);
+        scrollToSection('workbench');
+      }
+    },
+    [scrollToSection],
+  );
+
+  const handleStartQuizFromSection = useCallback(() => {
+    setSelectedHeroPartId(null);
+    setHeroMode('quiz');
+    scrollToSection('boards');
+  }, [scrollToSection]);
+
+  const handleStartAssembleFromSection = useCallback(() => {
+    setSelectedHeroPartId(null);
+    setHeroMode('assemble');
+    scrollToSection('boards');
+  }, [scrollToSection]);
+
+  const handleSelectBoardFromCompare = useCallback(
+    (b: BoardSpec) => {
+      handleSelectBoardRef.current(b, 'boards');
+    },
+    [],
+  );
+
+  const handleConsumeQueuedPrompt = useCallback(() => {
+    setQueuedBuddyPrompt(null);
+  }, []);
+
+  const handleAppendBuddyMessage = useCallback((msg: BotMessage) => {
+    setBotMessages((prev) => [...prev, msg]);
+  }, []);
+
   const boardMissions = useMemo(
     () => BUILTIN_MISSIONS.filter((m) => m.boardId === activeBoard.id),
     [activeBoard.id],
@@ -1578,7 +1690,7 @@ export default function App() {
           </button>
 
           {/* Zone 2: Clean Single-Line Anchor Navigation with Active Bottom Rule */}
-          <nav aria-label="Primary sections" className="hidden md:flex items-center gap-7 h-full">
+          <nav aria-label="Primary sections" className="hidden md:flex items-center gap-5 lg:gap-7 h-full">
             {(
               [
                 { id: 'boards' as const, label: ed.navBoards },
@@ -1586,6 +1698,7 @@ export default function App() {
                 { id: 'lesson' as const, label: ed.navLesson },
                 { id: 'quiz' as const, label: ed.navQuiz },
                 { id: 'compare' as const, label: ed.navCompare },
+                { id: 'faq' as const, label: 'FAQ' },
               ] as Array<{ id: SectionId; label: string }>
             ).map((item) => {
               const active = activeSection === item.id;
@@ -1732,6 +1845,16 @@ export default function App() {
                   <p className="text-[11px] leading-relaxed text-[#344663] dark:text-[#B5BECD]">
                     {authError}
                   </p>
+                  {authError.includes('Authorized domains') && (
+                    <a
+                      href="https://console.firebase.google.com/project/gen-lang-client-0657384299/authentication/settings"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1E56C5] dark:text-[#5294FF] hover:underline"
+                    >
+                      Open Firebase Auth Settings ↗
+                    </a>
+                  )}
                 </div>
               )}
             </div>
@@ -1823,7 +1946,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         {/* HERO: FULL-BLEED INTERACTIVE 3D BOARD STAGE + BOARD CAROUSEL DOCK */}
         <ErrorBoundary fallbackTitle="3D Showcase paused on this device">
           <Hero3DBoardShowcase
@@ -1845,19 +1968,19 @@ export default function App() {
         <section
           id="workbench"
           data-testid="workbench-section"
-          className="scroll-mt-16 py-16 sm:py-20 px-4 sm:px-6"
+          className="scroll-mt-16 py-14 sm:py-16 px-4 sm:px-6"
         >
-          <div className="max-w-[1380px] mx-auto">
+          <div className="max-w-[1400px] mx-auto">
             {/* Editorial 2-Column Section Intro */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end pb-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end pb-7">
               <div className="lg:col-span-6">
                 <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em] text-[#4D5E78] dark:text-[#9BA4B5]">
                   {ed.wbEyebrow}
                 </p>
-                <h2 className="mt-3 font-serif text-3xl sm:text-[42px] leading-[1.12] font-medium tracking-tight text-[#0F2143] dark:text-[#F5F2EB]">
+                <h2 className="mt-2.5 font-serif text-3xl sm:text-[40px] leading-[1.12] font-medium tracking-tight text-[#0F2143] dark:text-[#F5F2EB]">
                   {ed.wbHeading}
                 </h2>
-                <p className="mt-3 text-[15px] leading-relaxed text-[#4D5E78] dark:text-[#9BA4B5] max-w-xl">
+                <p className="mt-2.5 text-[15px] leading-relaxed text-[#4D5E78] dark:text-[#9BA4B5] max-w-xl">
                   {ed.wbSub}
                 </p>
               </div>
@@ -2155,12 +2278,12 @@ export default function App() {
 
               {/* 3-COLUMN STUDIO WORKBENCH GRID: Left Shelf | Center Drafting Stage | Right Editorial Deck */}
               <div
-                className={`grid grid-cols-1 lg:grid-cols-12 min-h-0 flex-1 ${
-                  isStageExpanded ? 'lg:grid-rows-[minmax(0,1fr)] h-full' : 'lg:grid-rows-[725px] lg:h-[725px]'
+                className={`grid grid-cols-1 lg:grid-cols-12 xl:grid-cols-[270px_minmax(0,1fr)_330px] min-h-0 flex-1 ${
+                  isStageExpanded ? 'lg:grid-rows-[minmax(0,1fr)] h-full' : 'lg:grid-rows-[730px] lg:h-[730px]'
                 }`}
               >
                 {/* Column 1: Left Scrollable Parts & Modules Shelf */}
-                <aside className="lg:col-span-3 xl:col-span-2 min-h-0 lg:h-full border-b lg:border-b-0 lg:border-r border-[#E6DEC9] dark:border-[#1F2430] bg-[#FAF7F1] dark:bg-[#0B0D12] overflow-y-auto max-h-[260px] lg:max-h-none">
+                <aside className="lg:col-span-3 xl:col-span-1 min-h-0 lg:h-full border-b lg:border-b-0 lg:border-r border-[#E6DEC9] dark:border-[#1F2430] bg-[#FAF7F1] dark:bg-[#0B0D12] overflow-y-auto max-h-[260px] lg:max-h-none">
                   <PartsPanel
                     lang={lang}
                     selectedComponent={
@@ -2174,7 +2297,7 @@ export default function App() {
                 </aside>
 
                 {/* Column 2: Center Interactive 2D/3D Simulation Canvas */}
-                <div className="lg:col-span-6 xl:col-span-7 min-h-[420px] lg:min-h-0 lg:h-full relative flex flex-col min-w-0 overflow-hidden bg-[#FAF7F1] dark:bg-[#07080A]">
+                <div className="lg:col-span-6 xl:col-span-1 min-h-[420px] lg:min-h-0 lg:h-full relative flex flex-col min-w-0 overflow-hidden bg-[#FAF7F1] dark:bg-[#07080A]">
                   {stageViewMode === '2d' ? (
                     <CircuitWorkbenchCanvas
                       board={activeBoard}
@@ -2247,7 +2370,7 @@ export default function App() {
                 </div>
 
                 {/* Column 3: Right Editorial Deck (Steps | Code | Pins) */}
-                <aside className="lg:col-span-3 min-h-[340px] lg:min-h-0 lg:h-full overflow-hidden border-t lg:border-t-0 lg:border-l border-[#E6DEC9] dark:border-[#1F2430] bg-white dark:bg-[#0E1015] flex flex-col">
+                <aside className="lg:col-span-3 xl:col-span-1 min-h-[340px] lg:min-h-0 lg:h-full overflow-hidden border-t lg:border-t-0 lg:border-l border-[#E6DEC9] dark:border-[#1F2430] bg-white dark:bg-[#0E1015] flex flex-col">
                   {/* Crisp 3-Tab Underline Strip */}
                   <div className="px-3 pt-2.5 border-b border-[#E6DEC9] dark:border-[#1F2430] flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-4">
@@ -2358,24 +2481,9 @@ export default function App() {
           <BoardLessonSection
             board={activeBoard}
             lang={lang}
-            onInspectPartIn3D={(partId) => {
-              setHeroMode('explore');
-              setSelectedHeroPartId(partId);
-              scrollToSection('boards');
-            }}
-            onLoadCodeToWorkbench={(code, language) => {
-              setCodeSnippet(code);
-              setCodeLanguage(language);
-              setDeckTab('code');
-              scrollToSection('workbench');
-            }}
-            onLaunchMissionId={(missionId) => {
-              const found = BUILTIN_MISSIONS.find((m) => m.id === missionId);
-              if (found) {
-                handleLaunchMission(found, false);
-                scrollToSection('workbench');
-              }
-            }}
+            onInspectPartIn3D={handleInspectPartIn3D}
+            onLoadCodeToWorkbench={handleLoadCodeToWorkbench}
+            onLaunchMissionId={handleLaunchMissionId}
           />
         </div>
 
@@ -2384,16 +2492,8 @@ export default function App() {
           <QuizAssemblySection
             board={activeBoard}
             lang={lang}
-            onStartQuiz={() => {
-              setSelectedHeroPartId(null);
-              setHeroMode('quiz');
-              scrollToSection('boards');
-            }}
-            onStartAssemble={() => {
-              setSelectedHeroPartId(null);
-              setHeroMode('assemble');
-              scrollToSection('boards');
-            }}
+            onStartQuiz={handleStartQuizFromSection}
+            onStartAssemble={handleStartAssembleFromSection}
           />
         </div>
 
@@ -2403,7 +2503,7 @@ export default function App() {
             boards={allBoards}
             activeBoardId={activeBoard.id}
             lang={lang}
-            onSelectBoard={(b) => handleSelectBoard(b, 'boards')}
+            onSelectBoard={handleSelectBoardFromCompare}
           />
         </div>
 
@@ -2713,9 +2813,9 @@ export default function App() {
         hideTrigger={activeSection === 'workbench' && deckTab === 'ai'}
         messages={botMessages}
         queuedPrompt={queuedBuddyPrompt}
-        onConsumeQueuedPrompt={() => setQueuedBuddyPrompt(null)}
-        onToggleOpen={(open) => setBuddyOpen(open)}
-        onAppendMessage={(msg) => setBotMessages((prev) => [...prev, msg])}
+        onConsumeQueuedPrompt={handleConsumeQueuedPrompt}
+        onToggleOpen={setBuddyOpen}
+        onAppendMessage={handleAppendBuddyMessage}
         onLoadBlueprint={handleLoadBotBlueprint}
       />
     </div>

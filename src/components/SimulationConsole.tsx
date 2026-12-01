@@ -403,7 +403,7 @@ const SimulationConsoleInner: React.FC<SimulationConsoleProps> = ({
       {!collapsed && (
         <div
           data-testid="simulation-console-feed"
-          className="h-[156px] overflow-y-auto px-3 py-2 space-y-1.5 bg-[#FAF7F1] dark:bg-[#07090D]"
+          className="h-[116px] overflow-y-auto px-3 py-2 space-y-1.5 bg-[#FAF7F1] dark:bg-[#07090D]"
         >
           {visibleEntries.length === 0 ? (
             <div className="h-full flex items-center justify-center text-center px-4 text-[11.5px] text-[#5B6B84] dark:text-[#8690A2]">

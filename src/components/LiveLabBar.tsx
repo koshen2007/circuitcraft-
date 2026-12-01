@@ -16,7 +16,7 @@ interface LiveLabBarProps {
 /**
  * Compact 1-row Live Controls Bar mounted beneath the 2D/3D stage.
  */
-export const LiveLabBar: React.FC<LiveLabBarProps> = ({
+export const LiveLabBar: React.FC<LiveLabBarProps> = React.memo(({
   board,
   components,
   activeGpioPins,
@@ -131,4 +131,5 @@ export const LiveLabBar: React.FC<LiveLabBarProps> = ({
       )}
     </div>
   );
-};
+});
+LiveLabBar.displayName = 'LiveLabBar';

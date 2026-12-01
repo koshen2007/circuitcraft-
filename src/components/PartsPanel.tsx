@@ -203,13 +203,13 @@ export const PartsPanel: React.FC<PartsPanelProps> = React.memo(({
           />
         </div>
 
-        <div className="flex flex-wrap gap-1">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-1">
           {categories.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => setCategory(cat.id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                 category === cat.id
                   ? 'bg-[#0F2143] text-[#FAF7F0] dark:bg-[#5294FF] dark:text-[#07080A] font-semibold'
                   : 'bg-[#FAF7F1] dark:bg-[#12151D] border border-[#E5DEC9] dark:border-[#232833] text-[#3B4B66] dark:text-[#B8C0D0] hover:border-[#0F2143] dark:hover:border-[#3E485E]'

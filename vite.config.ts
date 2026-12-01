@@ -32,7 +32,7 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
-      dedupe: ['firebase', '@firebase/app', '@firebase/auth', '@firebase/firestore', '@firebase/component'],
+      dedupe: ['@supabase/supabase-js'],
     },
     build: {
       rolldownOptions: {
@@ -45,8 +45,8 @@ export default defineConfig(() => {
                 priority: 30,
               },
               {
-                name: 'vendor-firebase',
-                test: /node_modules[\\/](@?firebase)[\\/]/,
+                name: 'vendor-supabase',
+                test: /node_modules[\\/]@supabase[\\/]/,
                 priority: 25,
               },
               {
@@ -70,7 +70,7 @@ export default defineConfig(() => {
       },
     },
     optimizeDeps: {
-      include: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+      include: ['@supabase/supabase-js'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

@@ -6,7 +6,7 @@ interface State {
   message: string;
 }
 
-export class FirebaseErrorBoundary extends React.Component<
+export class CloudErrorBoundary extends React.Component<
   { children: React.ReactNode },
   State
 > {
@@ -31,11 +31,14 @@ export class FirebaseErrorBoundary extends React.Component<
       return this.props.children;
     }
 
-    let friendly = 'Something went wrong while syncing your hardware lab.';
-    if (this.state.message.includes('Quota exceeded')) {
-      friendly = 'Daily cloud database quota has been reached. Your local workspace still works, and cloud sync resets tomorrow.';
-    } else if (this.state.message.includes('permission') || this.state.message.includes('PERMISSION_DENIED')) {
-      friendly = 'Cloud sync permission check failed. Try signing out and signing back in with Google.';
+    let friendly = 'Something went wrong while rendering or syncing your hardware lab.';
+    const lower = this.state.message.toLowerCase();
+    if (lower.includes('quota')) {
+      friendly =
+        'Cloud storage quota limit reached. Your local workspace still works offline automatically.';
+    } else if (lower.includes('permission') || lower.includes('row-level security') || lower.includes('jwt')) {
+      friendly =
+        'Cloud session check expired. Please reload and sign in again to resume cloud sync.';
     }
 
     return (

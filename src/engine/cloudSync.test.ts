@@ -108,3 +108,31 @@ test('mergeUserCloudProgress and mergeSavedProjects preserve union of local and 
   assert.equal(projects[0].name, 'Remote Newer');
   assert.equal(projects[1].id, 'p2');
 });
+
+test('Supabase Auth UUIDs pass unchanged through user and project payload sanitizers', () => {
+  const uuid = 'a8b9c1d2-3e4f-4567-89ab-cdef01234567';
+  const prof = sanitizeUserProfilePayload({
+    uid: uuid,
+    displayName: 'Circuit Maker',
+    completedMissionIds: ['m1'],
+  });
+  assert.equal(prof.uid, uuid);
+
+  const proj = sanitizeSavedProjectPayload(
+    {
+      id: 'proj_supabase_01',
+      name: 'LED Blink',
+      boardId: 'arduino-uno',
+      boardName: 'Arduino Uno R4 WiFi',
+      components: [],
+      wires: [],
+      activeGpioPins: ['D13'],
+      codeLanguage: 'Arduino C++',
+      codeSnippet: 'void setup() {}',
+      savedAt: 1733000000000,
+    },
+    uuid,
+  );
+  assert.equal(proj.ownerId, uuid);
+  assert.equal(proj.id, 'proj_supabase_01');
+});

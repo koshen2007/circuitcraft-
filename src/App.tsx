@@ -39,7 +39,6 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { BoardLessonSection } from './components/BoardLessonSection';
 import { CelebrationOverlay } from './components/CelebrationOverlay';
 import { CircuitWorkbenchCanvas } from './components/CircuitWorkbenchCanvas';
@@ -56,6 +55,10 @@ import { SeoKnowledgeHubSection } from './components/SeoKnowledgeHubSection';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { SimulationConsole } from './components/SimulationConsole';
 
+import type { AuthModalMode } from './components/AuthModal';
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal })),
+);
 const Circuit3DCanvas = lazy(() =>
   import('./components/Circuit3DCanvas').then((m) => ({ default: m.Circuit3DCanvas })),
 );
@@ -100,19 +103,19 @@ import {
 } from './engine/projectStorage';
 import { soundEngine } from './engine/soundEngine';
 import {
-  auth,
-  consumeGoogleRedirectResult,
   deleteUserCloudProject,
   fetchUserCloudProfile,
   fetchUserCloudProjects,
-  formatFirebaseAuthError,
+  getInitialCloudUser,
+  isSupabaseConfigured,
+  onCloudAuthStateChange,
   saveUserCloudProfile,
   saveUserCloudProject,
-  signInWithGoogle,
-  signOutUser,
+  signOutCloudUser,
   subscribeUserCloudProfile,
   subscribeUserCloudProjects,
-} from './firebase';
+  type CloudAuthUser,
+} from './supabase';
 import {
   applyThemeToDocument,
   resolveInitialTheme,
@@ -416,18 +419,20 @@ export default function App() {
     return [];
   });
 
-  // Hero 3D, Search & Firebase Cloud Auth state
+  // Hero 3D, Search & Supabase Cloud Auth state
   const [activeSection, setActiveSection] = useState<SectionId>('boards');
   const [heroMode, setHeroMode] = useState<HeroStageMode>('explore');
   const [selectedHeroPartId, setSelectedHeroPartId] = useState<string | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState<boolean>(false);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const [searchModalOpen, setSearchModalOpen] = useState<boolean>(false);
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [cloudUser, setCloudUser] = useState<CloudAuthUser | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
-  const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('signin');
   const [authError, setAuthError] = useState<string | null>(null);
   const [cloudSynced, setCloudSynced] = useState<boolean>(false);
+  const [cloudSyncingNow, setCloudSyncingNow] = useState<boolean>(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState<boolean>(false);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
   const cloudHydratedRef = useRef<boolean>(false);
@@ -590,15 +595,27 @@ export default function App() {
     savedProjects,
   };
 
-  // Subscribe to Firebase Auth state and complete any redirect login result
+  // Subscribe to Supabase Auth state and restore persistent session
   useEffect(() => {
-    void consumeGoogleRedirectResult().catch((err) => {
-      const msg = formatFirebaseAuthError(err, isHi);
-      if (msg) setAuthError(msg);
-    });
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
+    let mounted = true;
+    void getInitialCloudUser()
+      .then((user) => {
+        if (!mounted) return;
+        setCloudUser(user);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (mounted) setAuthReady(true);
+      });
+
+    const unsub = onCloudAuthStateChange((user, event) => {
+      if (!mounted) return;
+      setCloudUser(user);
       setAuthReady(true);
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthModalMode('recovery');
+        setAuthModalOpen(true);
+      }
       if (user) {
         setAuthError(null);
       } else {
@@ -606,12 +623,16 @@ export default function App() {
         setCloudSynced(false);
       }
     });
-    return () => unsub();
-  }, [isHi]);
 
-  // Hydrate & permanently sync user data + saved circuits with Firestore once signed in
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, []);
+
+  // Hydrate & permanently sync user data + saved circuits with Supabase Postgres once signed in
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
+    if (!authReady || !cloudUser) return;
     let cancelled = false;
     let unsubProfile: (() => void) | null = null;
     let unsubProjects: (() => void) | null = null;
@@ -619,7 +640,7 @@ export default function App() {
     const syncOnSignIn = async () => {
       try {
         const snap = localProgressRef.current;
-        const remoteProfile = await fetchUserCloudProfile(firebaseUser.uid);
+        const remoteProfile = await fetchUserCloudProfile(cloudUser.uid);
         const mergedProfile = mergeUserCloudProgress(
           {
             completedMissionIds: snap.completedMissionIds,
@@ -631,13 +652,12 @@ export default function App() {
           },
           remoteProfile,
           {
-            uid: firebaseUser.uid,
-            displayName: firebaseUser.displayName || 'Hardware Maker',
-            photoURL: firebaseUser.photoURL || '',
+            uid: cloudUser.uid,
+            displayName: cloudUser.displayName || 'Hardware Maker',
+            photoURL: cloudUser.photoURL || '',
           },
         );
 
-        // CRITICAL ORDERING: Create/update parent /users/{uid} FIRST so Firestore Master Gate exists() passes for /projects
         await saveUserCloudProfile(mergedProfile);
         if (cancelled) return;
 
@@ -650,16 +670,16 @@ export default function App() {
           applyingCloudRef.current = false;
         }, 120);
 
-        const remoteProjects = await fetchUserCloudProjects(firebaseUser.uid);
+        const remoteProjects = await fetchUserCloudProjects(cloudUser.uid);
         if (cancelled) return;
         const remoteIds = new Set(remoteProjects.map((p) => p.id));
         const mergedProjects = mergeSavedProjects(snap.savedProjects, remoteProjects);
         setSavedProjects(mergedProjects);
 
-        // Push any local-only saved circuits into Firestore permanently
+        // Push any local-only saved circuits into Supabase permanently
         for (const localProj of snap.savedProjects) {
           if (!remoteIds.has(localProj.id)) {
-            await saveUserCloudProject(firebaseUser.uid, localProj);
+            await saveUserCloudProject(cloudUser.uid, localProj);
           }
         }
         if (cancelled) return;
@@ -667,7 +687,7 @@ export default function App() {
         cloudHydratedRef.current = true;
         setCloudSynced(true);
 
-        unsubProfile = subscribeUserCloudProfile(firebaseUser.uid, (prof) => {
+        unsubProfile = subscribeUserCloudProfile(cloudUser.uid, (prof) => {
           if (!prof || cancelled) return;
           applyingCloudRef.current = true;
           setCompletedMissionIds((prev) =>
@@ -687,12 +707,19 @@ export default function App() {
           }, 80);
         });
 
-        unsubProjects = subscribeUserCloudProjects(firebaseUser.uid, (projs) => {
+        unsubProjects = subscribeUserCloudProjects(cloudUser.uid, (projs) => {
           if (cancelled) return;
-          setSavedProjects(projs);
+          setSavedProjects((prev) => mergeSavedProjects(prev, projs));
         });
       } catch (err) {
-        console.error('Cloud sync failed:', err);
+        console.error('Supabase Cloud sync failed:', err);
+        if (!cancelled) {
+          setAuthError(
+            isHi
+              ? 'Cloud sync me temporary error aaya — local save safely active hai.'
+              : 'Temporary cloud sync error — local auto-save remains safely active.',
+          );
+        }
       }
     };
 
@@ -702,16 +729,60 @@ export default function App() {
       unsubProfile?.();
       unsubProjects?.();
     };
-  }, [authReady, firebaseUser]);
+  }, [authReady, cloudUser, isHi]);
 
-  // Debounced automatic Firestore profile persistence whenever signed-in user makes progress
+  // Debounced automatic Supabase profile persistence whenever signed-in user makes progress
   useEffect(() => {
-    if (!authReady || !firebaseUser || !cloudHydratedRef.current || applyingCloudRef.current) return;
+    if (!authReady || !cloudUser || !cloudHydratedRef.current || applyingCloudRef.current) return;
     const t = window.setTimeout(() => {
       void saveUserCloudProfile({
-        uid: firebaseUser.uid,
-        displayName: firebaseUser.displayName || 'Hardware Maker',
-        photoURL: firebaseUser.photoURL || '',
+        uid: cloudUser.uid,
+        displayName: cloudUser.displayName || 'Hardware Maker',
+        photoURL: cloudUser.photoURL || '',
+        preferredLang: lang,
+        preferredTheme: theme,
+        completedMissionIds,
+        completedCodeIds,
+        bestArcadeScore: 0,
+        bestArcadeWave: 0,
+      }).catch((err) => {
+        console.error('Auto cloud profile save error:', err);
+      });
+    }, 650);
+    return () => window.clearTimeout(t);
+  }, [
+    authReady,
+    cloudUser,
+    lang,
+    theme,
+    completedMissionIds,
+    completedCodeIds,
+  ]);
+
+  const handleOpenAuthModal = () => {
+    soundEngine.playUiClick();
+    if (!isSupabaseConfigured) {
+      setAuthError(
+        isHi
+          ? 'Supabase Cloud configure hona baaki hai. Tab tak local save active hai.'
+          : 'Supabase Cloud keys are not configured yet. Local auto-save stays active.',
+      );
+      return;
+    }
+    setAuthError(null);
+    setAuthModalMode('signin');
+    setAuthModalOpen(true);
+  };
+
+  const handleSyncNow = async () => {
+    if (!cloudUser || cloudSyncingNow) return;
+    setCloudSyncingNow(true);
+    soundEngine.playUiClick();
+    try {
+      await saveUserCloudProfile({
+        uid: cloudUser.uid,
+        displayName: cloudUser.displayName || 'Hardware Maker',
+        photoURL: cloudUser.photoURL || '',
         preferredLang: lang,
         preferredTheme: theme,
         completedMissionIds,
@@ -719,30 +790,15 @@ export default function App() {
         bestArcadeScore: 0,
         bestArcadeWave: 0,
       });
-    }, 650);
-    return () => window.clearTimeout(t);
-  }, [
-    authReady,
-    firebaseUser,
-    lang,
-    theme,
-    completedMissionIds,
-    completedCodeIds,
-  ]);
-
-  const handleGoogleSignIn = async () => {
-    if (authBusy) return;
-    setAuthBusy(true);
-    setAuthError(null);
-    soundEngine.playUiClick();
-    try {
-      await signInWithGoogle();
+      for (const proj of savedProjects) {
+        await saveUserCloudProject(cloudUser.uid, proj);
+      }
+      setCloudSynced(true);
+      setAuthError(null);
     } catch (err) {
-      console.error('Google Sign-In failed:', err);
-      const friendly = formatFirebaseAuthError(err, isHi);
-      if (friendly) setAuthError(friendly);
+      console.error('Manual cloud sync error:', err);
     } finally {
-      setAuthBusy(false);
+      setCloudSyncingNow(false);
     }
   };
 
@@ -750,7 +806,7 @@ export default function App() {
     setAccountMenuOpen(false);
     soundEngine.playUiClick();
     try {
-      await signOutUser();
+      await signOutCloudUser();
     } catch (err) {
       console.error('Sign out failed:', err);
     }
@@ -1483,15 +1539,19 @@ export default function App() {
       codeSnippet,
     });
     setSavedProjects((prev) => [project, ...prev]);
-    if (firebaseUser) {
-      void saveUserCloudProject(firebaseUser.uid, project);
+    if (cloudUser) {
+      void saveUserCloudProject(cloudUser.uid, project).catch((err) => {
+        console.error('Failed to save project to Supabase:', err);
+      });
     }
   };
 
   const handleDeleteSavedProject = (id: string) => {
     setSavedProjects((prev) => prev.filter((p) => p.id !== id));
-    if (firebaseUser) {
-      void deleteUserCloudProject(firebaseUser.uid, id);
+    if (cloudUser) {
+      void deleteUserCloudProject(cloudUser.uid, id).catch((err) => {
+        console.error('Failed to delete project from Supabase:', err);
+      });
     }
   };
 
@@ -1746,7 +1806,7 @@ export default function App() {
             </button>
 
             <div ref={accountMenuRef} className="relative">
-              {firebaseUser ? (
+              {cloudUser ? (
                 <button
                   type="button"
                   data-testid="header-auth-btn"
@@ -1756,47 +1816,57 @@ export default function App() {
                   }}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#E5F4EE] dark:bg-[#112A20] text-[#0E7D56] dark:text-[#26C485] border border-[#B6E2CF] dark:border-[#1E4B39]"
                 >
-                  {firebaseUser.photoURL ? (
+                  {cloudUser.photoURL ? (
                     <img
-                      src={firebaseUser.photoURL}
-                      alt={firebaseUser.displayName || 'User'}
+                      src={cloudUser.photoURL}
+                      alt={cloudUser.displayName || 'User'}
                       referrerPolicy="no-referrer"
                       className="w-5 h-5 rounded-full object-cover"
                     />
                   ) : (
                     <span className="w-5 h-5 rounded-full bg-[#0E7D56] text-white text-[10px] flex items-center justify-center">
-                      {(firebaseUser.displayName || 'U').slice(0, 1).toUpperCase()}
+                      {(cloudUser.displayName || 'U').slice(0, 1).toUpperCase()}
                     </span>
                   )}
                   <span className="hidden sm:inline max-w-[84px] truncate">
-                    {(firebaseUser.displayName || 'Synced').split(' ')[0]}
+                    {(cloudUser.displayName || 'Synced').split(' ')[0]}
                   </span>
                 </button>
               ) : (
                 <button
                   type="button"
                   data-testid="header-auth-btn"
-                  disabled={authBusy}
-                  onClick={() => void handleGoogleSignIn()}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-[#0F2143] hover:bg-[#17305F] dark:bg-[#5294FF] dark:hover:bg-[#6CA6FF] text-[#FAF7F1] dark:text-[#07080A] disabled:opacity-60"
+                  onClick={handleOpenAuthModal}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold bg-[#0F2143] hover:bg-[#17305F] dark:bg-[#5294FF] dark:hover:bg-[#6CA6FF] text-[#FAF7F1] dark:text-[#07080A]"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">{isHi ? 'Cloud Login' : 'Sign In'}</span>
                 </button>
               )}
 
-              {accountMenuOpen && firebaseUser && (
+              {accountMenuOpen && cloudUser && (
                 <div
                   data-testid="header-account-menu"
-                  className="absolute right-0 top-full mt-2 w-[250px] z-50 rounded-2xl bg-white dark:bg-[#0E1015] border border-[#DDD4C4] dark:border-[#262C3A] shadow-2xl p-3 space-y-2.5"
+                  className="absolute right-0 top-full mt-2 w-[260px] z-50 rounded-2xl bg-white dark:bg-[#0E1015] border border-[#DDD4C4] dark:border-[#262C3A] shadow-2xl p-3 space-y-2.5"
                 >
                   <div className="pb-2 border-b border-[#EFE8DB] dark:border-[#1E232E]">
                     <div className="text-xs font-semibold text-[#0F2143] dark:text-[#F5F2EB] truncate">
-                      {firebaseUser.displayName || 'Hardware Maker'}
+                      {cloudUser.displayName || 'Hardware Maker'}
                     </div>
-                    <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-mono text-[#0E7D56] dark:text-[#26C485]">
+                    {cloudUser.email && (
+                      <div className="text-[10px] text-[#62738E] dark:text-[#8A94A8] truncate">
+                        {cloudUser.email}
+                      </div>
+                    )}
+                    <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-[#0E7D56] dark:text-[#26C485]">
                       <Cloud className="w-3 h-3" />
-                      <span>{cloudSynced ? 'Cloud Sync Active' : 'Syncing to Cloud...'}</span>
+                      <span>
+                        {cloudSyncingNow
+                          ? 'Syncing Now...'
+                          : cloudSynced
+                            ? 'Supabase Cloud Active'
+                            : 'Syncing to Cloud...'}
+                      </span>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 text-center">
@@ -1815,6 +1885,15 @@ export default function App() {
                   </div>
                   <button
                     type="button"
+                    disabled={cloudSyncingNow}
+                    onClick={() => void handleSyncNow()}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EBF2FE] dark:bg-[#15243E] hover:bg-[#DCE9FD] dark:hover:bg-[#1D3152] text-xs font-semibold text-[#1E56C5] dark:text-[#5294FF] disabled:opacity-60"
+                  >
+                    <Cloud className="w-3.5 h-3.5" />
+                    <span>{cloudSyncingNow ? 'Syncing...' : isHi ? 'Sync Cloud Now' : 'Sync Cloud Now'}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleSignOut()}
                     className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F1] dark:bg-[#161B26] hover:bg-[#EFE8DB] dark:hover:bg-[#1F2636] text-xs font-semibold text-[#C53045] dark:text-[#F25769]"
                   >
@@ -1824,7 +1903,7 @@ export default function App() {
                 </div>
               )}
 
-              {authError && !firebaseUser && (
+              {authError && !cloudUser && (
                 <div
                   data-testid="header-auth-error"
                   className="absolute right-0 top-full mt-2 w-[300px] z-50 rounded-2xl bg-white dark:bg-[#0E1015] border border-[#F3C6CE] dark:border-[#4C1D29] shadow-2xl p-3 space-y-2"
@@ -1845,16 +1924,6 @@ export default function App() {
                   <p className="text-[11px] leading-relaxed text-[#344663] dark:text-[#B5BECD]">
                     {authError}
                   </p>
-                  {authError.includes('Authorized domains') && (
-                    <a
-                      href="https://console.firebase.google.com/project/gen-lang-client-0657384299/authentication/settings"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1E56C5] dark:text-[#5294FF] hover:underline"
-                    >
-                      Open Firebase Auth Settings ↗
-                    </a>
-                  )}
                 </div>
               )}
             </div>
@@ -2804,6 +2873,19 @@ export default function App() {
         lang={lang}
         onClose={() => setShortcutsModalOpen(false)}
       />
+
+      {/* Supabase Cloud Account Sign-In / Sign-Up Modal */}
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            open={authModalOpen}
+            initialMode={authModalMode}
+            lang={lang}
+            onClose={() => setAuthModalOpen(false)}
+            onAuthenticated={() => setAuthError(null)}
+          />
+        </Suspense>
+      )}
 
       {/* SLEEK FLOATING AI HARDWARE BUDDY (Dual-Theme: Navy/Cream Light + Obsidian Black Dark) */}
       <FloatingAiBuddy

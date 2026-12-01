@@ -1,7 +1,7 @@
 import type { LanguageCode, SavedCircuitProject } from '../types/hardware';
 import type { AppTheme } from './theme';
 
-// Volumetric bounds synchronized verbatim with firebase-blueprint.json & firestore.rules
+// Volumetric bounds synchronized verbatim with supabase/migrations SQL CHECK constraints
 export const CLOUD_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]{1,128}$/,
   MAX_DISPLAY_NAME: 80,
@@ -57,6 +57,8 @@ export function sanitizeFirestoreId(raw: string, fallbackPrefix = 'item'): strin
   }
   return `${fallbackPrefix}_${Date.now().toString(36)}`;
 }
+
+export const sanitizeCloudId = sanitizeFirestoreId;
 
 function clampString(val: unknown, maxLen: number, fallback = ''): string {
   if (typeof val !== 'string') return fallback;
@@ -165,7 +167,7 @@ export function sanitizeSavedProjectPayload(
 }
 
 /**
- * Pure union merge of local guest progress and remote Firestore profile so signing in
+ * Pure union merge of local guest progress and remote cloud profile so signing in
  * never loses locally earned XP, missions, lessons, or arcade high scores.
  */
 export function mergeUserCloudProgress(
